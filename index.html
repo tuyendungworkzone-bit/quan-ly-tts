@@ -1217,7 +1217,8 @@ function sumCards(s) {
   return h('div', { class: 'kpis' },
     [['Ngày có lịch', s.regDays], ['Buổi ĐK (off/on)', s.regUnits + ' (' + s.regOffline + '/' + s.regOnline + ')'], ['Ngày đi làm', s.workDays],
     ['Buổi làm (off/on)', s.workUnits + ' (' + s.workOffline + '/' + s.workOnline + ')'], ['Tổng giờ', s.hours], ['Đi muộn', s.late + ' lần'], ['Về sớm', s.early + ' lần'],
-    ['Nghỉ có phép', s.leave], ['Vắng không phép', s.absent], ['Quên check-out', s.forgot], ['Chuyên cần', s.rate == null ? '—' : s.rate + '%']]
+    ['Nghỉ có phép', s.leave], ['Vắng không phép', s.absent], ['Quên check-out', s.forgot], ['Chuyên cần', s.rate == null ? '—' : s.rate + '%'],
+    ['Tiền gửi xe (' + (s.parkDays || 0) + ' ngày offline)', (s.parkFee || 0).toLocaleString('vi-VN') + 'đ']]
       .map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l))));
 }
 function daysTable(days, onEdit) {
@@ -1612,8 +1613,9 @@ async function pgReport(main, params) {
   const team = sel(teamOptions('Tất cả team'), params.team || ''); team.onchange = () => go('report', { month, team: team.value });
   main.appendChild(h('div', { class: 'toolbar' }, monthPicker(month, m => go('report', { month: m, team: team.value })), team, h('span', { class: 'sp' }),
     abtn(window.WZ_CLAUDE ? 'Tải file CSV' : 'Xuất ra Google Sheet', async () => { const r = await call('exportMonth', { month, team: team.value }); if (r.csv) { await window.wzSaveFile(r.filename, r.csv); return; } toast('Đã xuất sheet ' + r.sheet, 'ok'); window.open(r.url, '_blank'); }, 'pri')));
-  const T = { regDays: 0, regUnits: 0, regOffline: 0, regOnline: 0, workDays: 0, workOffline: 0, workOnline: 0, hours: 0, late: 0, early: 0, leave: 0, absent: 0, forgot: 0, changes: 0, notReported: 0 };
+  const T = { regDays: 0, regUnits: 0, regOffline: 0, regOnline: 0, workDays: 0, workOffline: 0, workOnline: 0, hours: 0, late: 0, early: 0, leave: 0, absent: 0, forgot: 0, changes: 0, notReported: 0, parkDays: 0, parkFee: 0 };
   d.rows.forEach(r => { for (const k in T) T[k] += +r.sum[k] || 0; });
+  const vnd = v => (+v || 0).toLocaleString('vi-VN') + 'đ';
   T.hours = Math.round(T.hours * 10) / 10;
   const n = (k) => ({ label: k[1], num: true, get: r => r.sum[k[0]] || (r.sum[k[0]] === 0 ? 0 : '') });
   main.appendChild(table([
@@ -1623,10 +1625,12 @@ async function pgReport(main, params) {
     n(['workDays', 'Ngày đi làm']), n(['workOffline', 'Làm Offline']), n(['workOnline', 'Làm Online']), n(['hours', 'Tổng giờ']),
     { label: 'Đi muộn', num: true, get: r => r.sum.late ? r.sum.late + ' (' + r.sum.lateMin + 'p)' : 0 },
     n(['early', 'Về sớm']), n(['leave', 'Nghỉ phép']), n(['absent', 'Vắng KP']), n(['forgot', 'Quên checkout']), n(['changes', 'Đổi lịch']), n(['notReported', 'Chưa BC (ngày)']),
-    { label: 'Chuyên cần', num: true, get: r => r.sum.rate == null ? '—' : bd(r.sum.rate + '%', r.sum.rate >= 95 ? 'ok' : (r.sum.rate >= 80 ? 'warn' : 'bad')) }
+    { label: 'Chuyên cần', num: true, get: r => r.sum.rate == null ? '—' : bd(r.sum.rate + '%', r.sum.rate >= 95 ? 'ok' : (r.sum.rate >= 80 ? 'warn' : 'bad')) },
+    n(['parkDays', 'Ngày gửi xe']),
+    { label: 'Tiền gửi xe', num: true, get: r => vnd(r.sum.parkFee) }
   ], d.rows, {
     onRow: r => internModal(r.intern.id), maxH: '72vh', empty: 'Chưa có dữ liệu tháng này',
-    foot: ['Tổng (' + d.rows.length + ' TTS)', '', T.regDays, T.regUnits, T.regOffline, T.regOnline, T.workDays, T.workOffline, T.workOnline, T.hours, T.late, T.early, T.leave, T.absent, T.forgot, T.changes, T.notReported, '']
+    foot: ['Tổng (' + d.rows.length + ' TTS)', '', T.regDays, T.regUnits, T.regOffline, T.regOnline, T.workDays, T.workOffline, T.workOnline, T.hours, T.late, T.early, T.leave, T.absent, T.forgot, T.changes, T.notReported, '', T.parkDays, vnd(T.parkFee)]
   }));
 }
 
@@ -1896,6 +1900,7 @@ async function pgSettings(main) {
     { key: 'publicUrl', label: 'Link gửi cho TTS (bản GitHub Pages)', full: true, hint: 'Điền link GitHub Pages để mục "Link gửi cho thực tập sinh" dùng link này. Để trống = link Apps Script' },
     { key: 'defaultMinShifts', label: 'Số buổi tối thiểu/tuần (mặc định)', type: 'n' },
     { key: 'defaultMinOffline', label: 'Số buổi offline tối thiểu/tuần (mặc định)', type: 'n' },
+    { key: 'parkingFee', label: 'Tiền gửi xe mỗi ngày (đ)', type: 'n', hint: 'Tiền gửi xe = số này × số ngày làm offline. Làm offline 1 buổi hay cả ngày đều tính 1 ngày.' },
     { key: 'cvFolderId', label: 'ID thư mục Drive lưu CV (trống = tự tạo)' }
   ], S);
   main.appendChild(h('div', { class: 'card' }, h('h3', null, 'Quy định làm việc'), f.el,
