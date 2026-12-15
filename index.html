@@ -109,7 +109,19 @@ textarea{resize:vertical;width:100%}
 .seg2 button.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 4px rgba(60,40,140,.12)}
 
 /* Bảng */
-.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);background:#fff}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);background:#fff;max-height:calc(100vh - 110px)}
+.modal .tbl-wrap{max-height:60vh}
+/* Mốc thời gian trong hồ sơ */
+.tline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:0 0 14px;background:#faf8ff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tstep{padding:10px 12px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);position:relative}
+.tstep:last-child{border-right:0}
+.tstep small{color:var(--ink2);font-size:11.5px}
+.tstep b{font-size:14px}
+.tstep.done{background:#eefaf2}.tstep.done b{color:#1d7a46}
+.tstep.next{background:#eef3ff}.tstep.next b{color:#2f55c8}
+.tstep.none b{color:var(--ink3,#9a98ad);font-weight:500}
+.grid-form.compact{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+@media (max-width:760px){.tline{grid-template-columns:repeat(2,minmax(0,1fr))}.tstep{border-bottom:1px solid var(--line)}.grid-form.compact{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card .tbl-wrap.flat{border:0;border-radius:0}
 table.tbl{border-collapse:collapse;width:100%;font-size:13.5px}
 .tbl th{position:sticky;top:0;background:#fff;text-align:left;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--line);padding:10px 12px;white-space:nowrap;z-index:1;font-size:12.5px}
@@ -632,13 +644,13 @@ function buildForm(fields, vals, opts) {
   const inputs = {};
   fields.forEach(f => {
     if (f.type === 'cv') {
-      wrap.appendChild(h('div', { class: 'fld' }, h('span', null, f.label), cvWidget(vals, opts)));
+      wrap.appendChild(h('div', { class: 'fld' }, h('span', null, f.ui || f.label), cvWidget(vals, opts)));
       return;
     }
     const el = fieldInput(f, vals[f.key]);
     inputs[f.key] = el;
     wrap.appendChild(h('label', { class: 'fld' + (f.type === 'a' || f.full ? ' full' : '') },
-      h('span', null, f.label + (f.required ? ' *' : '')), el, el._extra || null, f.hint ? h('span', { class: 'muted small' }, f.hint) : null));
+      h('span', null, (f.ui || f.label) + (f.required ? ' *' : '')), el, el._extra || null, f.hint ? h('span', { class: 'muted small' }, f.hint) : null));
   });
   return { el: wrap, inputs, get() { const o = {}; for (const k in inputs) if (!inputs[k].disabled) o[k] = (inputs[k].value || '').trim(); return o; } };
 }
@@ -1258,12 +1270,26 @@ async function pgMyProfile(main) {
   main.appendChild(specialsCard(d, () => go('myprofile')));
 }
 
+function timelineSteps(v) {
+  const t = App.boot.today;
+  const steps = [
+    ['Ứng tuyển', v.applyDate, ''],
+    ['Phỏng vấn', v.interviewDate, v.interviewTime || ''],
+    ['Training', v.trainingStart, v.trainingEnd ? 'đến ' + fdShort(v.trainingEnd) : ''],
+    ['Nhận việc', v.onboardDate, ''],
+    [v.endDate ? 'Kết thúc' : 'Kết thúc dự kiến', v.endDate || v.expectedEndDate, '']
+  ];
+  return steps.map(([l, d, sub]) => h('div', { class: 'tstep ' + (!d ? 'none' : (d <= t ? 'done' : 'next')) },
+    h('small', null, l), h('b', null, d ? fd(d) : '—'), sub ? h('small', null, sub) : null));
+}
+
 function internProfileForm(container, d, isNew, onSaved) {
   const it = d.intern || {};
   const self = !d.canManage && !isNew;
   const forms = [];
   App.boot.sections.forEach(sec => {
     const fields = sec.fields.map(f => {
+      if (f.hidden) return null;
       const ff = Object.assign({}, f);
       if (f.key === 'fullName') ff.required = true;
       if (f.type === 'status') { ff.readonly = !isNew; if (isNew) ff.options = App.boot.enums.status; }
@@ -1275,9 +1301,19 @@ function internProfileForm(container, d, isNew, onSaved) {
       if (f.key === 'minOffline') ff.hint = 'Để trống = mặc định ' + App.boot.settings.defaultMinOffline;
       return ff;
     }).filter(Boolean);
+    if (!fields.length) return;
     container.appendChild(h('div', { class: 'sec-title' }, sec.title));
     const f = buildForm(fields, it, { canUpload: !isNew });
     if (isNew && f.inputs.status) f.inputs.status.value = 'Ứng viên';
+    if (sec.timeline) {
+      // Dải mốc thời gian: nhìn một dòng là biết TTS đang ở đâu, tự cập nhật khi sửa ngày
+      const strip = h('div', { class: 'tline' });
+      const draw = () => { clear(strip); timelineSteps(Object.assign({}, it, f.get())).forEach(s => strip.appendChild(s)); };
+      Object.values(f.inputs).forEach(el => el.addEventListener('change', draw));
+      draw();
+      f.el.classList.add('compact');
+      container.appendChild(strip);
+    }
     forms.push(f); container.appendChild(f.el);
   });
   container.appendChild(h('div', { class: 'toolbar', style: 'margin:16px 0 0' }, h('span', { class: 'sp' }), abtn(isNew ? 'Thêm thực tập sinh' : 'Lưu hồ sơ', async () => {
@@ -1355,7 +1391,7 @@ async function pgDash(main) {
     box('Chưa đăng ký lịch tuần sau (hạn ' + fmtStamp(d.nextDeadline) + ')', li(d.notRegisteredNext, x => [h('b', null, x.name), h('span', { class: 'muted small' }, x.team)], 'Tất cả đã đăng ký')),
     box('Sự kiện 7–14 ngày tới', h('div', null,
       d.interviews.length ? [h('div', { class: 'small muted' }, 'Phỏng vấn'), li(d.interviews, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.interviewDate))])] : null,
-      d.onboarding.length ? [h('div', { class: 'small muted' }, 'Sắp nhận việc'), li(d.onboarding, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.onboardDate))])] : null,
+      d.onboarding.length ? [h('div', { class: 'small muted' }, 'Sắp bắt đầu training'), li(d.onboarding, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.status === 'Training' ? x.trainingStart : x.onboardDate))])] : null,
       d.trainingEnding.length ? [h('div', { class: 'small muted' }, 'Kết thúc training'), li(d.trainingEnding, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.trainingEnd))])] : null,
       d.endingSoon.length ? [h('div', { class: 'small muted' }, 'Sắp kết thúc thực tập / kỳ thực tập'), li(d.endingSoon, x => [h('b', null, x.name), h('span', { class: 'right small' }, x.expectedEndDate ? 'KT dự kiến ' + fd(x.expectedEndDate) : '', x.termEnd ? ' · Kỳ TT đến ' + fd(x.termEnd) : '')])] : null,
       d.birthdays.length ? [h('div', { class: 'small muted' }, 'Sinh nhật tháng này'), li(d.birthdays, x => [h('b', null, x.name), h('span', { class: 'right' }, x.dob.slice(8, 10) + '/' + x.dob.slice(5, 7))])] : null,
@@ -1657,13 +1693,16 @@ async function reboot() { App.boot = await call('bootstrap'); reload(); }
 const STAGE_ACTIONS = {
   'Ứng viên': [['Hẹn phỏng vấn', 'Hẹn PV', 'pri'], ['Không đạt', 'Loại', 'bad']],
   'Hẹn phỏng vấn': [['Đã phỏng vấn', 'Đã PV', 'pri'], ['Không đạt', 'Không đến / loại', 'bad']],
-  'Đã phỏng vấn': [['Nhận việc', 'Đạt → nhận việc', 'ok'], ['Không đạt', 'Không đạt', 'bad']],
-  'Nhận việc': [['Training', 'Bắt đầu training', 'pri']],
-  'Training': [['Đang làm', 'Làm chính thức', 'ok']],
+  'Đã phỏng vấn': [['Training', 'Đạt → training', 'ok'], ['Không đạt', 'Không đạt', 'bad']],
+  'Nhận việc': [['Training', 'Bắt đầu training', 'pri'], ['Đang làm', 'Nhận việc chính thức', 'ok']],
+  'Training': [['Đang làm', 'Nhận việc – làm chính thức', 'ok']],
   'Không đạt': [['Ứng viên', 'Mở lại hồ sơ', '']]
 };
-// Các cột trên bảng tuyển dụng. TTS "Đang làm" xem ở trang Thực tập sinh.
-const BOARD_STAGES = ['Ứng viên', 'Hẹn phỏng vấn', 'Đã phỏng vấn', 'Nhận việc', 'Training'];
+// Quy trình: Ứng viên → Hẹn PV → Đã PV → Training → Nhận việc (làm chính thức, sang trang Thực tập sinh).
+// Trạng thái cũ "Nhận việc" (trước training) hiện chung cột Training.
+const BOARD_STAGES = ['Ứng viên', 'Hẹn phỏng vấn', 'Đã phỏng vấn', 'Training'];
+const ON_BOARD = BOARD_STAGES.concat(['Nhận việc']);
+function boardCol(s) { return s === 'Nhận việc' ? 'Training' : s; }
 function daysAgo(d) { if (!d) return ''; const n = Math.round((parseD(App.boot.today) - parseD(d)) / 86400000); return n <= 0 ? 'hôm nay' : n + ' ngày trước'; }
 
 /* Trang Tuyển dụng giữ dữ liệu + bộ lọc trong REC. Mỗi lần cập nhật chỉ vẽ lại phần thay đổi,
@@ -1678,7 +1717,7 @@ async function pgRecruit(main, params) {
   REC.f = { q: params.q || '', ch: params.ch || '', post: params.post || '', team: params.team || '', closed: !!params.closed };
   recSetPosts(d);
   clear(main);
-  header(main, 'Tuyển dụng', 'Ứng viên → Hẹn PV → Đã PV → Nhận việc → Training. Bấm "Làm chính thức" thì TTS chuyển sang trang Thực tập sinh.',
+  header(main, 'Tuyển dụng', 'Ứng viên → Hẹn PV → Đã PV → Training → Nhận việc (làm chính thức). Khi nhận việc chính thức, TTS chuyển sang trang Thực tập sinh.',
     h('div', { class: 'chip-row' }, btn('+ Thêm ứng viên', () => quickCandidate(), 'pri'), btn('+ Bài đăng', () => postForm({}, () => recSync()))));
   REC.kpi = h('div', { class: 'kpis' }); REC.tabs = h('div', { class: 'tabs' }); REC.body = h('div');
   main.appendChild(REC.kpi); main.appendChild(REC.tabs); main.appendChild(REC.body);
@@ -1739,14 +1778,14 @@ async function recSave(id, patch, job, okMsg) {
 
 function recTodoList() {
   const in7 = addDays(App.boot.today, 7);
-  return REC.d.candidates.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate <= in7 && BOARD_STAGES.indexOf(c.status) >= 0)
+  return REC.d.candidates.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate <= in7 && ON_BOARD.indexOf(c.status) >= 0)
     .sort((a, b) => a.nextActionDate < b.nextActionDate ? -1 : 1);
 }
 function recKpis() {
   const t = App.boot.today, in7 = addDays(t, 7), cs = REC.d.candidates, cnt = s => cs.filter(c => c.status === s).length;
   const waitPV = cnt('Ứng viên'), waitRes = cnt('Đã phỏng vấn');
   const up = cs.filter(c => c.status === 'Hẹn phỏng vấn' && c.interviewDate >= t && c.interviewDate <= in7).length;
-  const overdue = cs.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate < t && BOARD_STAGES.indexOf(c.status) >= 0).length;
+  const overdue = cs.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate < t && ON_BOARD.indexOf(c.status) >= 0).length;
   const kp = (l, v, tab, cls) => h('div', { class: 'kpi click' + (cls ? ' t-' + cls : ''), onclick: () => recTab(tab) }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
   clear(REC.kpi);
   [kp('Ứng viên mới 7 ngày', REC.d.kpi.newApplicants7, 'pipeline'), kp('Chờ hẹn phỏng vấn', waitPV, 'pipeline', waitPV ? 'warn' : ''),
@@ -1783,7 +1822,7 @@ function recBoard(area) {
   if (REC.closedCnt) REC.closedCnt.textContent = all.filter(c => c.status === 'Không đạt' || c.status === 'Tạm nghỉ').length;
   const board = h('div', { class: 'kanban' });
   BOARD_STAGES.concat(F.closed ? ['Không đạt', 'Tạm nghỉ'] : []).forEach(stage => {
-    const items = list.filter(c => c.status === stage).sort((a, b) => (b.applyDate || '').localeCompare(a.applyDate || ''));
+    const items = list.filter(c => boardCol(c.status) === stage).sort((a, b) => (b.applyDate || '').localeCompare(a.applyDate || ''));
     board.appendChild(h('div', { class: 'kcol k-' + (STATUS_CLS[stage] || 'off') },
       h('div', { class: 'kcol-h' }, stBadge(stage), h('b', null, items.length)),
       items.length ? items.map(candCard) : h('div', { class: 'muted small', style: 'padding:8px' }, 'Trống')));
@@ -1799,9 +1838,10 @@ function candCard(c) {
   return h('div', { class: 'kcard' + (c._saving ? ' saving' : ''), onclick: () => candModal(c.id) },
     h('div', { class: 'who' }, avatar(c.fullName), h('div', null, h('b', null, c.fullName), h('small', null, [c.position || c.team, c.school].filter(Boolean).join(' · ')))),
     h('div', { class: 'chip-row small', style: 'margin-top:6px' }, c.source ? bd(c.source, 'info') : null, post ? bd(post.title, 'violet') : null),
-    h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Ứng tuyển ' + daysAgo(c.applyDate) + (c.daysInStage ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
+    h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Ứng tuyển ' + daysAgo(c.applyDate) + (c.daysInStage > 0 ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
     c.status === 'Hẹn phỏng vấn' && c.interviewDate ? h('div', { class: 'small', style: 'margin-top:4px' }, 'PV ' + WD[wdOf(c.interviewDate)] + ' ' + fd(c.interviewDate) + (c.interviewTime ? ' ' + c.interviewTime : '') + (c.interviewer ? ' · ' + c.interviewer : '')) : null,
-    c.status === 'Training' || c.status === 'Nhận việc' ? h('div', { class: 'small muted', style: 'margin-top:4px' }, (c.team || '') + (c.onboardDate ? ' · nhận việc ' + fd(c.onboardDate) : '')) : null,
+    c.status === 'Training' ? h('div', { class: 'small muted', style: 'margin-top:4px' }, [c.team, c.trainingStart ? 'training ' + fdShort(c.trainingStart) + (c.trainingEnd ? ' – ' + fdShort(c.trainingEnd) : '') : ''].filter(Boolean).join(' · ')) : null,
+    c.status === 'Nhận việc' ? h('div', { class: 'small', style: 'margin-top:4px;color:var(--warn)' }, 'Chưa bắt đầu training' + (c.team ? ' · ' + c.team : '')) : null,
     c.nextAction ? h('div', { class: 'small', style: 'margin-top:4px;color:var(--' + (overdue ? 'bad' : 'ink2') + ')' }, '→ ' + c.nextAction + (c.nextActionDate ? ' (' + fdShort(c.nextActionDate) + ')' : '')) : null,
     c._saving ? h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Đang lưu…') : (acts.length ? h('div', { class: 'chip-row', style: 'margin-top:8px' }, acts) : null));
 }
@@ -1812,34 +1852,41 @@ function moveStage(c, to) {
     'Hẹn phỏng vấn': [{ key: 'interviewDate', label: 'Ngày phỏng vấn', type: 'd' }, { key: 'interviewTime', label: 'Giờ', type: 'time' }, { key: 'interviewer', label: 'Người phỏng vấn' },
       { key: 'nextAction', label: 'Việc cần làm tiếp', full: true }],
     'Đã phỏng vấn': [{ key: 'interviewNote', label: 'Nhận xét phỏng vấn', type: 'a' }, { key: 'nextAction', label: 'Việc cần làm tiếp', full: true }, { key: 'nextActionDate', label: 'Hạn', type: 'd' }],
-    'Nhận việc': [{ key: 'onboardDate', label: 'Ngày nhận việc', type: 'd' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' }, { key: 'mentor', label: 'Người hướng dẫn' },
-      { key: 'mentorEmail', label: 'Email người hướng dẫn', type: 'e' }, { key: 'personalEmail', label: 'Email cá nhân (dùng để đăng nhập)', type: 'e' }],
+    'Training': [{ key: 'trainingStart', label: 'Training từ ngày', type: 'd' }, { key: 'trainingEnd', label: 'Training đến ngày (dự kiến)', type: 'd' },
+      { key: 'team', label: 'Team', type: 's', opt: 'teams' }, { key: 'mentor', label: 'Người hướng dẫn' },
+      { key: 'mentorEmail', label: 'Email người hướng dẫn', type: 'e' }, { key: 'personalEmail', label: 'Email cá nhân (dùng để đăng nhập chấm công)', type: 'e' }],
+    'Đang làm': [{ key: 'onboardDate', label: 'Ngày nhận việc (làm chính thức)', type: 'd' }, { key: 'expectedEndDate', label: 'Ngày kết thúc thực tập dự kiến', type: 'd' },
+      { key: 'team', label: 'Team', type: 's', opt: 'teams' }],
     'Không đạt': [{ key: 'interviewNote', label: 'Lý do / nhận xét', type: 'a' }]
   }[to];
+  const t = App.boot.today;
   const defaults = Object.assign({}, c, {
-    interviewDate: c.interviewDate || addDays(App.boot.today, 1), interviewTime: c.interviewTime || '10:00',
+    interviewDate: c.interviewDate || addDays(t, 1), interviewTime: c.interviewTime || '10:00',
     nextAction: to === 'Hẹn phỏng vấn' ? 'Gửi email xác nhận lịch PV' : (to === 'Đã phỏng vấn' ? 'Báo kết quả PV' : ''),
-    nextActionDate: to === 'Đã phỏng vấn' ? addDays(App.boot.today, 2) : c.nextActionDate, onboardDate: c.onboardDate || addDays(App.boot.today, 3)
+    nextActionDate: to === 'Đã phỏng vấn' ? addDays(t, 2) : c.nextActionDate,
+    trainingStart: c.trainingStart || addDays(t, 1), trainingEnd: c.trainingEnd || '',
+    onboardDate: c.status === 'Nhận việc' ? t : (c.onboardDate && c.onboardDate > (c.trainingStart || '') ? c.onboardDate : t)
   });
   const run = (extra) => {
     const data = Object.assign({ id: c.id }, extra || {});
-    if (to === 'Nhận việc') { data.interviewResult = 'Đạt'; data.nextAction = ''; data.nextActionDate = ''; }
     if (to === 'Không đạt') { data.interviewResult = c.status === 'Ứng viên' ? 'Chưa phỏng vấn' : 'Không đạt'; data.nextAction = ''; data.nextActionDate = ''; }
-    if (to === 'Hẹn phỏng vấn') data.nextActionDate = App.boot.today;
+    if (to === 'Hẹn phỏng vấn') data.nextActionDate = t;
+    if (to === 'Training') { if (!c.interviewResult || c.interviewResult === 'Chờ kết quả' || c.interviewResult === 'Chưa phỏng vấn') data.interviewResult = 'Đạt'; }
     if (to === 'Đang làm' || to === 'Training') { data.nextAction = ''; data.nextActionDate = ''; }
-    const date = to === 'Nhận việc' && data.onboardDate && data.onboardDate <= App.boot.today ? data.onboardDate : App.boot.today;
+    const pick = to === 'Training' ? data.trainingStart : (to === 'Đang làm' ? data.onboardDate : '');
+    const date = pick && pick <= t ? pick : t;
     const patch = Object.assign({}, data, { status: to, statusDate: date, daysInStage: 0 });
     delete patch.id;
-    if (to === 'Training' && !c.trainingStart) patch.trainingStart = date;
+    if (to === 'Training' && !data.trainingStart) patch.trainingStart = date;
     recSave(c.id, patch, async () => {
       const r = await call('saveIntern', { data });
       await call('setStatus', { id: c.id, status: to, date, note: data.interviewNote || '' });
       return r;
-    }, c.fullName + ' → ' + to + (to === 'Đang làm' ? '. Xem tiếp ở trang Thực tập sinh.' : ''));
+    }, c.fullName + (to === 'Đang làm' ? ' đã nhận việc chính thức. Xem tiếp ở trang Thực tập sinh.' : ' → ' + to));
   };
   if (!fields) { run(); return; }
   const f = buildForm(fields, defaults);
-  const m = modal(c.fullName + ' → ' + to, f.el, [btn('Hủy', () => m.close()), btn('Xác nhận', () => { const v = f.get(); m.close(); run(v); }, 'pri')]);
+  const m = modal(c.fullName + ' → ' + (to === 'Đang làm' ? 'Nhận việc (làm chính thức)' : to), f.el, [btn('Hủy', () => m.close()), btn('Xác nhận', () => { const v = f.get(); m.close(); run(v); }, 'pri')]);
 }
 
 /* Hồ sơ ứng viên: chỉ các thông tin cần cho tuyển dụng, mở ngay không chờ tải */
@@ -1847,11 +1894,12 @@ const CAND_SECTIONS = [
   ['Liên hệ & học tập', [{ key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
     { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'studyYear', label: 'Sinh viên năm', type: 's', opt: 'studyYear' },
     { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' }]],
-  ['Ứng tuyển', [{ key: 'position', label: 'Vị trí ứng tuyển' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' }, { key: 'applyDate', label: 'Ngày ứng tuyển', type: 'd' },
+  ['Ứng tuyển & phỏng vấn', [{ key: 'position', label: 'Vị trí ứng tuyển' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
     { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }, { key: 'postId', label: 'Bài đăng', type: 'post' }, { key: 'referrer', label: 'Người giới thiệu' },
-    { key: 'cvUrl', label: 'File CV', type: 'cv' }]],
-  ['Phỏng vấn', [{ key: 'interviewDate', label: 'Ngày phỏng vấn', type: 'd' }, { key: 'interviewTime', label: 'Giờ', type: 'time' }, { key: 'interviewer', label: 'Người phỏng vấn' },
-    { key: 'interviewNote', label: 'Nhận xét phỏng vấn', type: 'a' }]],
+    { key: 'cvUrl', label: 'File CV', type: 'cv' }, { key: 'interviewer', label: 'Người phỏng vấn' }, { key: 'interviewNote', label: 'Nhận xét phỏng vấn', type: 'a' }]],
+  ['Các mốc thời gian', [{ key: 'applyDate', label: 'Ứng tuyển', type: 'd' }, { key: 'interviewDate', label: 'Phỏng vấn', type: 'd' }, { key: 'interviewTime', label: 'Giờ PV', type: 'time' },
+    { key: 'trainingStart', label: 'Training từ', type: 'd' }, { key: 'trainingEnd', label: 'Training đến', type: 'd' }, { key: 'onboardDate', label: 'Nhận việc (làm chính thức)', type: 'd' },
+    { key: 'expectedEndDate', label: 'Kết thúc dự kiến', type: 'd' }], true],
   ['Việc HR cần làm tiếp', [{ key: 'nextAction', label: 'Việc cần làm', full: true }, { key: 'nextActionDate', label: 'Hạn', type: 'd' }]]
 ];
 function candModal(id) {
@@ -1860,11 +1908,17 @@ function candModal(id) {
   const body = h('div');
   const acts = (STAGE_ACTIONS[c.status] || []).map(([to, label, cls]) => btn(label, () => { m.close(); moveStage(c, to); }, 'sm ' + cls));
   body.appendChild(h('div', { class: 'chip-row', style: 'margin-bottom:6px;align-items:center' }, stBadge(c.status),
-    h('span', { class: 'muted small' }, 'Ứng tuyển ' + fd(c.applyDate) + (c.source ? ' qua ' + c.source : '') + (c.daysInStage ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
+    h('span', { class: 'muted small' }, 'Ứng tuyển ' + fd(c.applyDate) + (c.source ? ' qua ' + c.source : '') + (c.daysInStage > 0 ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
     h('span', { class: 'sp', style: 'flex:1' }), acts));
-  CAND_SECTIONS.forEach(([title, fields]) => {
+  CAND_SECTIONS.forEach(([title, fields, tl]) => {
     body.appendChild(h('div', { class: 'sec-title' }, title));
     const f = buildForm(fields, c, { canUpload: true });
+    if (tl) {
+      const strip = h('div', { class: 'tline' });
+      const draw = () => { clear(strip); timelineSteps(Object.assign({}, c, f.get())).forEach(s => strip.appendChild(s)); };
+      Object.values(f.inputs).forEach(el => el.addEventListener('change', draw));
+      draw(); f.el.classList.add('compact'); body.appendChild(strip);
+    }
     if (f.inputs.postId) f.inputs.postId.addEventListener('change', () => { const p = (App.boot.posts || []).find(x => x.id === f.inputs.postId.value); if (p && p.channel) f.inputs.source.value = p.channel; });
     forms.push(f); body.appendChild(f.el);
   });
