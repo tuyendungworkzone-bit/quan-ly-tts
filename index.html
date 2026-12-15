@@ -722,16 +722,17 @@ const PAGES = [
   { id: 'myreq', label: 'Đơn từ của tôi', icon: '✉', who: 'intern', render: pgMyReq },
   { id: 'myhist', label: 'Lịch sử chấm công', icon: '📋', who: 'intern', render: pgMyHist },
   { id: 'myprofile', label: 'Hồ sơ của tôi', icon: '👤', who: 'intern', render: pgMyProfile },
-  { id: 'dash', label: 'Tổng quan', icon: '📊', who: 'mgr', grp: 'Quản lý', render: pgDash },
-  { id: 'regs', label: 'Đăng ký lịch', icon: '🗓', who: 'mgr', render: pgRegs },
-  { id: 'week', label: 'Lịch & chấm công tuần', icon: '📅', who: 'mgr', render: pgWeek },
-  { id: 'recruit', label: 'Tuyển dụng', icon: '🎯', who: 'mgr', render: pgRecruit },
-  { id: 'interns', label: 'Thực tập sinh', icon: '👥', who: 'mgr', render: pgInterns },
-  { id: 'daily', label: 'Chấm công theo ngày', icon: '⏱', who: 'mgr', render: pgDaily },
-  { id: 'requests', label: 'Duyệt đơn', icon: '✅', who: 'mgr', render: pgRequests, count: 'req' },
-  { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'mgr', render: pgReport },
-  { id: 'teams', label: 'Team', icon: '🏷', who: 'admin', grp: 'Hệ thống', render: pgTeams },
-  { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', render: pgSettings }
+  // Thứ tự quản lý: Tổng quan | Nhân sự (tuyển → TTS → team) | Lịch & chấm công (đăng ký → tuần → ngày → đơn) | Tổng hợp & cài đặt
+  { id: 'dash', label: 'Tổng quan', icon: '📊', who: 'mgr', grp: 'tq', render: pgDash },
+  { id: 'recruit', label: 'Tuyển dụng', icon: '🎯', who: 'mgr', grp: 'ns', render: pgRecruit },
+  { id: 'interns', label: 'Thực tập sinh', icon: '👥', who: 'mgr', grp: 'ns', render: pgInterns },
+  { id: 'teams', label: 'Team', icon: '🏷', who: 'admin', grp: 'ns', render: pgTeams },
+  { id: 'regs', label: 'Đăng ký lịch', icon: '🗓', who: 'mgr', grp: 'cc', render: pgRegs },
+  { id: 'week', label: 'Lịch & chấm công tuần', icon: '📅', who: 'mgr', grp: 'cc', render: pgWeek },
+  { id: 'daily', label: 'Chấm công theo ngày', icon: '⏱', who: 'mgr', grp: 'cc', render: pgDaily },
+  { id: 'requests', label: 'Duyệt đơn', icon: '✅', who: 'mgr', grp: 'cc', render: pgRequests, count: 'req' },
+  { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'mgr', grp: 'ht', render: pgReport },
+  { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', grp: 'ht', render: pgSettings }
 ];
 function allowed(p) {
   const me = App.boot.me;
@@ -772,7 +773,7 @@ function renderShell() {
   const nav = h('nav', { class: 'nav', id: 'nav' });
   let lastWho = null;
   PAGES.filter(allowed).forEach(p => {
-    const grp = p.who === 'intern' ? 'i' : 'm';
+    const grp = p.who === 'intern' ? 'i' : p.grp;
     if (lastWho && grp !== lastWho) nav.appendChild(h('span', { class: 'sep' }));
     lastWho = grp;
     nav.appendChild(h('button', { 'data-id': p.id, onclick: () => go(p.id) }, p.label, p.count ? h('span', { class: 'cnt', 'data-count': p.count, style: 'display:none' }) : null));
