@@ -819,6 +819,15 @@ async function start() {
   const me = App.boot.me;
   if (me.role === 'none') {
     if (!me.email) { if (getToken()) setToken(''); return loginScreen(); }
+    if (me.ended) {
+      if (getToken()) call('logout').catch(() => { }).finally(() => setToken(''));
+      clear(document.getElementById('app')).appendChild(h('div', { class: 'boot' },
+        h('h2', null, 'Không còn quyền truy cập'),
+        h('p', null, 'Tài khoản ', h('b', null, me.email), ' đã kết thúc thực tập nên không còn truy cập trang này.'),
+        h('p', { class: 'muted' }, 'Cần xác nhận thực tập hoặc số liệu báo cáo, bạn liên hệ HR nhé.'),
+        btn('Đăng nhập bằng email khác', () => { setToken(''); start(); }, 'pri')));
+      return;
+    }
     clear(document.getElementById('app')).appendChild(h('div', { class: 'boot' },
       h('h2', null, 'Chưa được cấp quyền'),
       h('p', null, 'Tài khoản ', h('b', null, me.email), ' chưa có trong hệ thống.'),
