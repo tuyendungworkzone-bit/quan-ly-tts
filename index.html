@@ -422,8 +422,21 @@ body{background:var(--bg)}
 .ov-row .go{color:var(--ink3);font-size:16px;line-height:1}
 .ov-ok{color:var(--ok);font-weight:600;font-size:13px;padding-top:6px}
 
-/* Logo & mascot */
-.brand-logo{height:46px;width:auto;margin:-4px 0}
+/* Tổng quan tuyển dụng theo tháng */
+.ov-grid.rm-kpi{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.ov-grid.rm-half{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
+.ov-grid>.card{margin:0;min-width:0}
+.rm-chart{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.rm-col{border:0;background:none;font:inherit;color:var(--ink2);cursor:pointer;border-radius:var(--r-sm);padding:8px 2px;min-width:0}
+.rm-col:hover{background:var(--line2)}
+.rm-col.on{background:var(--brand-soft);color:var(--ink)}
+.rm-col small{display:block;margin-top:6px;font-weight:600}
+.rm-bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:144px;border-bottom:1px solid var(--line)}
+.rm-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:22%;max-width:20px}
+.rm-bar b{font-size:12px;line-height:18px;color:var(--ink)}
+.rm-bar i{display:block;width:100%;border-radius:4px 4px 0 0}
+
+/* Logo & mascot */.brand-logo{height:46px;width:auto;margin:-4px 0}
 .mascot-login{height:170px;display:block;margin:-8px auto 8px;filter:drop-shadow(0 8px 14px rgba(35,70,201,.18))}
 .hello{display:flex;align-items:center;gap:18px;background:linear-gradient(120deg,#e3ecff,#efe8ff);border:1px solid #cfd9fb;border-radius:22px;padding:14px 22px;margin-bottom:18px;overflow:hidden}
 .hello h1{margin:0;font-size:24px}
@@ -1851,6 +1864,7 @@ function recDraw() {
   recKpis(); recTabs(); clear(REC.area);
   if (REC.tab === 'pipeline') recBoard(REC.area);
   else if (REC.tab === 'todo') recruitTodo(REC.area);
+  else if (REC.tab === 'month') recruitMonth(REC.area);
   else if (REC.tab === 'channels') recruitChannels(REC.area, REC.d);
   else recruitPosts(REC.area, REC.d);
   const kb2 = REC.area.querySelector('.kanban'); if (kb2) kb2.scrollLeft = x;
@@ -1911,7 +1925,7 @@ function recKpis() {
 function recTabs() {
   const open = REC.d.postStats.filter(p => (p.status || 'Đang mở') === 'Đang mở').length;
   clear(REC.tabs);
-  [['pipeline', 'Quy trình ứng viên'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)']]
+  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)']]
     .forEach(([id, l]) => REC.tabs.appendChild(h('button', { class: id === REC.tab ? 'on' : '', onclick: () => recTab(id) }, l)));
 }
 
@@ -2093,6 +2107,78 @@ function recruitTodo(area) {
     { label: 'Kênh', get: c => c.source },
     { label: '', get: c => btn('Xong', (e) => { e.stopPropagation(); recSave(c.id, { nextAction: '', nextActionDate: '' }, () => call('saveIntern', { data: { id: c.id, nextAction: '', nextActionDate: '' } }), 'Đã xong: ' + c.nextAction); }, 'sm ok') }
   ], recTodoList(), { onRow: c => candModal(c.id), empty: 'Không có việc nào sắp đến hạn' }));
+}
+
+/* ---------- Tổng quan tuyển dụng theo tháng ----------
+   Mỗi con số đếm theo ngày việc đó xảy ra (ngày ứng tuyển, ngày phỏng vấn, ngày nhận việc...). */
+const RM_SERIES = [['apply', 'Ứng viên mới', '#257de0'], ['interview', 'Đã phỏng vấn', '#f47230'], ['hire', 'Nhận việc', '#00b894']];
+function rmLabel(m) { return m.slice(5) + '/' + m.slice(0, 4); }
+function rmShift(m, n) { const d = parseD(m + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }
+function rmList(key, m) { return REC.d.people.filter(p => p[key] && p[key].slice(0, 7) === m).sort((a, b) => a[key] < b[key] ? 1 : -1); }
+function recruitMonth(area) {
+  const P = REC.d.people || [], cur = App.boot.today.slice(0, 7), m = REC.m || cur, prev = rmShift(m, -1);
+  const n = (k, mm) => rmList(k, mm).length;
+  const setM = v => { REC.m = v; recDraw(); };
+  const showList = k => { REC.ml = k; recDraw(); const e = document.getElementById('rm-list'); if (e) e.scrollIntoView({ block: 'nearest' }); };
+  area.appendChild(h('div', { class: 'toolbar' }, monthPicker(m, setM), m !== cur ? btn('Tháng này', () => setM(cur), 'sm') : h('span', { class: 'muted small' }, 'Số liệu tính đến hôm nay, ' + fd(App.boot.today))));
+
+  // 1. Số chính của tháng, kèm số tháng trước
+  const booked = P.filter(p => p.booked && p.booked >= App.boot.today && p.booked.slice(0, 7) === m).length;
+  const kpi = (key, title, unit, extra) => {
+    const v = n(key, m), o = n(key, prev);
+    return ovCard(title, [ovBig(v, unit, v ? () => showList(key) : null),
+      h('div', { class: 'small muted' }, 'Tháng ' + rmLabel(prev) + ': ' + o + (m !== cur && v !== o ? (v > o ? ' (tăng ' + (v - o) + ')' : ' (giảm ' + (o - v) + ')') : '') + (extra ? ' · ' + extra : ''))]);
+  };
+  area.appendChild(h('div', { class: 'ov-grid rm-kpi' },
+    kpi('apply', 'Ứng viên mới', 'hồ sơ'), kpi('interview', 'Đã phỏng vấn', 'người', booked ? 'còn ' + booked + ' lịch hẹn' : ''),
+    kpi('hire', 'Nhận việc', 'người'), kpi('fail', 'Không đạt', 'hồ sơ')));
+
+  // 2. Biểu đồ 6 tháng + hồ sơ nộp trong tháng đang ở bước nào
+  const end = m <= cur && m >= rmShift(cur, -5) ? cur : m;
+  const months = [5, 4, 3, 2, 1, 0].map(i => rmShift(end, -i));
+  const max = Math.max(1, ...months.map(x => Math.max(...RM_SERIES.map(s => n(s[0], x)))));
+  const chart = h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, '6 tháng gần nhất'), h('span', { class: 'note' }, 'Bấm vào tháng để xem')),
+    h('div', { class: 'seg-lg', style: 'margin:0 0 10px' }, RM_SERIES.map(s => h('span', null, h('i', { class: 'dot', style: 'background:' + s[2] }), s[1]))),
+    h('div', { class: 'rm-chart' }, months.map(x => h('button', { class: 'rm-col' + (x === m ? ' on' : ''), onclick: () => setM(x),
+      title: 'Tháng ' + rmLabel(x) + '\n' + RM_SERIES.map(s => s[1] + ': ' + n(s[0], x)).join('\n') },
+      h('span', { class: 'rm-bars' }, RM_SERIES.map(s => { const v = n(s[0], x); return h('span', { class: 'rm-bar' }, x === m ? h('b', null, v) : null, h('i', { style: 'height:' + (v ? Math.max(3, v * 120 / max) : 0) + 'px;background:' + s[2] })); })),
+      h('small', null, rmLabel(x))))));
+  const co = rmList('apply', m), by = f => co.filter(f).length, st = (...a) => by(p => a.indexOf(p.status) >= 0);
+  const cohort = h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, 'Hồ sơ nộp tháng ' + rmLabel(m) + ' đến nay')),
+    co.length ? [ovRatio('Đã phỏng vấn', by(p => p.iv), co.length, 'info'), h('div', { style: 'height:10px' }), ovRatio('Nhận việc', by(p => p.hired), co.length, 'ok'), h('div', { style: 'height:14px' }),
+      ovRows([['Chờ hẹn phỏng vấn', st('Ứng viên'), 'warn'], ['Đã hẹn phỏng vấn', st('Hẹn phỏng vấn'), 'info'], ['Chờ kết quả', st('Đã phỏng vấn'), 'warn'],
+        ['Training / chờ nhận việc', by(p => boardCol(p.status) === 'Training' && !p.hired), 'violet'], ['Không đạt', st('Không đạt'), 'bad']])]
+      : h('div', { class: 'empty' }, 'Không có hồ sơ nộp trong tháng này'));
+  area.appendChild(h('div', { class: 'ov-grid two' }, chart, cohort));
+
+  // 3. Hồ sơ của tháng chia theo kênh và vị trí
+  const split = (title, key, none) => {
+    const g = {}; co.forEach(p => { const k = p[key] || none; (g[k] = g[k] || []).push(p); });
+    const rows = Object.keys(g).map(k => ({ k, a: g[k].length, i: g[k].filter(p => p.iv).length, h: g[k].filter(p => p.hired).length })).sort((x, y) => y.a - x.a);
+    return h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, title)),
+      table([{ label: key === 'source' ? 'Kênh' : 'Vị trí', get: r => h('b', null, r.k) }, { label: 'Hồ sơ', num: true, get: r => r.a }, { label: 'Đã PV', num: true, get: r => r.i },
+        { label: 'Nhận việc', num: true, get: r => r.h }], rows, { empty: 'Không có hồ sơ nộp trong tháng này' }));
+  };
+  area.appendChild(h('div', { class: 'ov-grid rm-half' }, split('Hồ sơ theo kênh', 'source', '(Chưa ghi kênh)'), split('Hồ sơ theo vị trí', 'position', '(Chưa ghi vị trí)')));
+
+  // 4. Danh sách người trong tháng
+  const LISTS = [['apply', 'Ứng viên mới', 'Ngày ứng tuyển'], ['interview', 'Đã phỏng vấn', 'Ngày PV'], ['training', 'Bắt đầu training', 'Ngày training'], ['hire', 'Nhận việc', 'Ngày nhận việc'], ['fail', 'Không đạt', 'Ngày cập nhật'], ['leave', 'Nghỉ việc', 'Ngày nghỉ']];
+  const lk = LISTS.find(x => x[0] === REC.ml) || LISTS[0];
+  area.appendChild(h('div', { class: 'card', id: 'rm-list' }, h('div', { class: 'card-h' }, h('h3', null, 'Danh sách tháng ' + rmLabel(m))),
+    h('div', { class: 'tabs' }, LISTS.map(x => h('button', { class: x === lk ? 'on' : '', onclick: () => { REC.ml = x[0]; recDraw(); } }, x[1] + ' (' + n(x[0], m) + ')'))),
+    table([{ label: 'Họ tên', get: p => who(p.name, p.position || p.team) }, { label: lk[2], get: p => fd(p[lk[0]]) }, { label: 'Kênh', get: p => p.source }, { label: 'Hiện tại', get: p => stBadge(p.status) }],
+      rmList(lk[0], m), { onRow: p => ON_BOARD.indexOf(p.status) >= 0 && recFind(p.id) ? candModal(p.id) : internModal(p.id, () => recSync()), empty: 'Không có ai trong tháng này', maxH: '50vh' })));
+
+  // 5. Bảng so sánh các tháng (tối đa 12 tháng có dữ liệu)
+  const KEYS = LISTS.map(x => x[0]);
+  const first = P.reduce((a, p) => KEYS.reduce((b, k) => p[k] && p[k].slice(0, 7) < b ? p[k].slice(0, 7) : b, a), cur);
+  const all = []; for (let x = cur; x >= first && all.length < 12; x = rmShift(x, -1)) all.push(x);
+  area.appendChild(h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, 'So sánh các tháng'), h('span', { class: 'note' }, 'Bấm dòng để xem tháng đó')),
+    table([{ label: 'Tháng', get: x => x === m ? h('b', null, rmLabel(x) + ' (đang xem)') : rmLabel(x) }].concat(LISTS.map(l => ({ label: l[1], num: true, get: x => n(l[0], x) || h('span', { class: 'muted' }, '0') }))),
+      all, { onRow: x => { setM(x); window.scrollTo(0, 0); } })));
+
+  const miss = [[P.filter(p => !p.apply).length, 'ngày ứng tuyển'], [P.filter(p => p.iv && !p.interview).length, 'ngày phỏng vấn'], [P.filter(p => p.hired && !p.hire).length, 'ngày nhận việc']].filter(x => x[0]);
+  if (miss.length) area.appendChild(h('p', { class: 'small muted' }, 'Chưa tính vào tháng nào vì hồ sơ thiếu ngày: ' + miss.map(x => x[0] + ' người thiếu ' + x[1]).join(', ') + '. Bổ sung ngày trong hồ sơ là số tự cập nhật.'));
 }
 
 function rangeBar() {
