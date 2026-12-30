@@ -2730,7 +2730,8 @@ async function pdfLines(file) {
       items.forEach(i => { const r = rows[rows.length - 1]; if (r && Math.abs(r.y - i.y) <= Math.min(r.z, i.z) * 0.4) { r.it.push(i); r.z = Math.max(r.z, i.z); } else rows.push({ y: i.y, z: i.z, it: [i] }); });
       rows.forEach(r => {
         let cur = null, end = 0;
-        r.it.sort((a, b) => a.x - b.x).forEach(i => {
+        // Bỏ chữ vẽ chồng 2 lần cho đậm (cùng chữ, cùng chỗ)
+        r.it.sort((a, b) => a.x - b.x).filter((i, k, a) => !a.slice(Math.max(0, k - 4), k).some(p => p.s === i.s && i.x - p.x < Math.min(i.z * 0.15, i.w * 0.5))).forEach(i => {
           const gap = i.x - end;
           if (!cur || gap > r.z * 1.8) { cur = { t: '', size: i.z, page: n, x: i.x, y: r.y }; out.push(cur); }
           else if (gap > r.z * 0.16 && !/\s$/.test(cur.t)) cur.t += ' ';
@@ -2842,20 +2843,20 @@ function parseCV(lines, fileName, today) {
 /* ---------- Tổng quan CV ----------
    Tách CV theo các mục có sẵn trong CV (không dùng AI, không tự viết thêm). Lưu dạng chữ: tên mục, rồi các dòng "- ...". */
 const CV_HEADS = [
-  ['Kinh nghiệm', /^(cac)?(kinhnghiem(lamviec|thucte|congtac|thuctap|cuatoi|banthan)?|quatrinhlamviec|(work|working|professional)?(experiences?|history)|employment(history)?|internships?|workexperiences?)$/],
-  ['Dự án', /^(cac)?(duan(canhan|thamgia|datungthamgia|tieubieu|hoctap)?|(personal|academic|key)?projects?)$/],
-  ['Hoạt động', /^(cac)?(hoatdong(ngoaikhoa|xahoi|tinhnguyen|doanhoi|thamgia|clb|cauloabo|caulacbo)?|(extracurricular|volunteer|social|other)?(activity|activities)|volunteer(ing|work)?|volunteerexperience|leadership(andactivities)?|ngoaikhoa)$/],
-  ['Kỹ năng', /^(cac)?(kynang(mem|cung|chuyenmon|khac|tinhoc|chinh|canhan|vacongcu|congcu)?|(soft|hard|technical|computer|key|core|professional)?skills?|tinhoc(vanphong)?|congcu|phanmem|tools?|ngoaingu|languages?|skillsandtools)$/],
-  ['Học vấn', /^(trinhdo)?(hocvan|quatrinhhoctap|trinhdohocvan|hoctap|educations?|educationbackground|academicbackground)$/],
-  ['Chứng chỉ & giải thưởng', /^(cac)?(chungchi(khac)?|bangcap|giaithuong|thanhtich|danhhieu|chungchivagiaithuong|danhhieuvagiaithuong|danhhieugiaithuong|certificat(e|es|ions?)|awards?|(honou?rs?(and)?)awards?|achievements?|khoahoc|courses?)$/],
-  ['Giới thiệu', /^(muctieu(nghenghiep|congviec|banthan)?|gioithieu(banthan|chung)?|vebanthan|vetoi|(career)?objectives?|careergoals?|about(me)?|summary|(personal|professional)?(profile|summary))$/],
-  ['', /^(lienhe|thongtin(lienhe|canhan|khac|them)?|contacts?(me|info|information)?|personal(info|information|details)|sothich|hobbies|interests?|(nguoi|thongtin)?(thamchieu|thamkhao)|references?|cv|curriculumvitae|resume|hosoxinviec|socials?|socialmedia)$/]
+  ['Kinh nghiệm', /^(cac)?(kinhnghiem(lamviec|thucte|congtac|congviec|vieclam|thuctap|duan|vaduan|cuatoi|banthan)?|quatrinhlamviec|projects?(and)?experiences?|(work|working|professional)?(experiences?|history)|employment(history)?|internships?|workexperiences?)$/],
+  ['Dự án', /^(cac)?(duan(canhan|thamgia|datungthamgia|tieubieu|hoctap(lienquan)?|thanhtich|vathanhtich)?|hoatdongvaduan(hocthuat)?|(personal|academic|key)?projects?)$/],
+  ['Hoạt động', /^(cac)?(kinhnghiemhoatdong|hoatdong(hoctap|ngoaikhoa|xahoi|tinhnguyen|doanhoi|thamgia|clb|cauloabo|caulacbo)?|(extracurricular|volunteer|social|other)?(activity|activities)|volunteer(ing|work)?|volunteerexperience|leadership(andactivities)?|ngoaikhoa)$/],
+  ['Kỹ năng', /^(cac)?(kynang(lienquan|congnghe|mem|cung|chuyenmon|khac|tinhoc|chinh|canhan|vacongcu|congcu)?|(soft|hard|technical|computer|key|core|professional)?skills?|tinhoc(vanphong)?|congcu|phanmem|tools?|ngoaingu|languages?|skillsandtools|skills(and)?certifications?)$/],
+  ['Học vấn', /^(trinhdo)?(hocvan(vachungchi)?|quatrinhhoctap|trinhdohocvan|hoctap|educations?|educationbackground|academicbackground)$/],
+  ['Chứng chỉ & giải thưởng', /^(cac)?(chungchi(khac)?|bangcap(va)?(chungchi)?|giaithuong|thanhtich(noibat)?|danhhieu|chungchivagiaithuong|danhhieuvagiaithuong|danhhieugiaithuong|certificat(e|es|ions?)|awards?|(honou?rs?(and)?)awards?|achievements?|khoahoc|courses?)$/],
+  ['Giới thiệu', /^(muctieu(nghenghiep|congviec|banthan|nganhan|daihan)?|gioithieu(banthan|chung)?|vebanthan|vetoi|(career)?objectives?|careergoals?|about(me)?|summary|(personal|professional)?(profile|summary))$/],
+  ['', /^(lienhe|thongtin(lienhe|canhan|khac|them)?|contacts?(me|info|information)?|personal(info|information|details)|sothich|hobbies|interests?|nguoigioithieu|(nguoi|thongtin)?(thamchieu|thamkhao)|references?|cv|curriculumvitae|resume|hosoxinviec|socials?|socialmedia)$/]
 ];
 const CV_ORDER = ['Điểm nhanh', 'Học vấn', 'Kinh nghiệm', 'Dự án', 'Hoạt động', 'Kỹ năng', 'Chứng chỉ & giải thưởng', 'Giới thiệu'];
 const CV_MAX = { 'Kinh nghiệm': 12, 'Dự án': 6, 'Hoạt động': 6, 'Kỹ năng': 10, 'Học vấn': 5, 'Chứng chỉ & giải thưởng': 6, 'Giới thiệu': 3 };
 const CV_TOOLS = ['Canva', 'CapCut', 'Photoshop', 'Illustrator', 'Premiere', 'After Effects', 'Figma', 'Excel', 'Word', 'PowerPoint', 'Google Sheets', 'Meta Ads', 'Facebook Ads', 'Google Ads', 'TikTok Ads', 'Google Analytics', 'SEO', 'WordPress', 'ChatGPT', 'Python', 'SQL', 'Power BI', 'CRM'];
 function cvHead(t) {
-  const k = fold(t).replace(/^\d+ /, '').replace(/ /g, ''); if (k.length < 2 || k.length > 32) return null;
+  const k = fold(t).replace(/^(\d+|[a-h]|i{1,3}|iv|vi{0,3}) /, '').replace(/ /g, ''); if (k.length < 2 || k.length > 32) return null;
   const x = CV_HEADS.find(a => a[1].test(k)); return x ? x[0] : null;
 }
 function cvSummary(lines) {
