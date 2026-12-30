@@ -1012,7 +1012,7 @@ const ICONS = {
 };
 function icon(name) { return h('span', { class: 'ico', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>' }); }
 
-const NAV_GROUPS = { i: 'Của tôi', tq: '', ns: 'Nhân sự', cc: 'Lịch & chấm công', ht: 'Báo cáo & cài đặt' };
+const NAV_GROUPS = { i: 'Của tôi', tq: '', ns: 'Nhân sự', cc: 'Lịch & chấm công', ht: 'Báo cáo' };
 // Thanh dưới trên điện thoại: các trang hay dùng nhất, phần còn lại nằm trong menu
 const BOTTOM_NAV = { today: 'Hôm nay', myweek: 'Đăng ký', myreq: 'Đơn từ', myhist: 'Lịch sử', dash: 'Tổng quan', daily: 'Chấm công', requests: 'Duyệt đơn', week: 'Lịch tuần', report: 'Tổng hợp' };
 
@@ -1052,7 +1052,7 @@ function renderShell() {
 
   const nav = h('nav', { class: 'sidenav', id: 'nav', 'aria-label': 'Menu chính' });
   let last = null;
-  pages.forEach(p => {
+  pages.filter(p => p.id !== 'settings').forEach(p => {
     const grp = p.who === 'intern' ? 'i' : p.grp;
     if (grp !== last && NAV_GROUPS[grp]) nav.appendChild(h('div', { class: 'navgrp' }, h('span', null, NAV_GROUPS[grp])));
     last = grp;
@@ -1060,6 +1060,7 @@ function renderShell() {
   });
   const extLink = App.boot.settings.reportUrl
     ? h('a', { class: 'navitem ext', href: App.boot.settings.reportUrl, target: '_blank', rel: 'noopener', title: 'Mở trang báo cáo công việc' }, icon('link'), h('span', { class: 'lb' }, 'Báo cáo công việc')) : null;
+  if (extLink) nav.appendChild(extLink);
 
   const showName = me.name && me.name !== me.email ? me.name : String(me.email || '').split('@')[0];
   const company = App.boot.settings.companyName || '';
@@ -1073,7 +1074,7 @@ function renderShell() {
     h('div', { class: 'side-name' }, 'Quản lý Thực tập sinh'),
     nav,
     h('div', { class: 'side-foot' },
-      extLink,
+      isAdmin() ? item('settings', 'Cài đặt') : null,
       allowed(PAGES.find(p => p.id === 'claude')) ? item('claude', 'Dùng với Claude') : null,
       h('div', { class: 'usercard' }, avatar(showName),
         h('div', { class: 'ut', title: me.email }, h('b', null, showName), h('small', null, roleName)),
