@@ -404,8 +404,8 @@ body{background:var(--bg)}
 .ov-ratio .top{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--ink2);font-weight:600}
 .ov-ratio .top b{color:var(--ink);font-size:14px}
 .ov-ratio .bar{margin:6px 0 0}
-.seg{display:flex;height:12px;border-radius:12px;overflow:hidden;background:var(--line2);gap:2px}
-.seg i{display:block;height:100%;min-width:6px}
+.segbar{display:flex;height:12px;border-radius:12px;overflow:hidden;background:var(--line2);gap:2px}
+.segbar i{display:block;height:100%;min-width:6px}
 .seg-lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink2);margin-top:8px}
 .seg-lg span{display:inline-flex;align-items:center;gap:6px}
 .seg-lg span.click:hover{color:var(--brand)}
@@ -784,7 +784,7 @@ function ovRatio(label, v, of, cls, onclick) {
 function ovSeg(parts) {
   const tot = parts.reduce((s, p) => s + (+p[1] || 0), 0);
   return h('div', null,
-    h('div', { class: 'seg' }, tot ? parts.filter(p => p[1] > 0).map(p => h('i', { style: 'flex:' + p[1] + ';background:' + OV_COLOR[p[2]], title: p[0] + ': ' + p[1] })) : null),
+    h('div', { class: 'segbar' }, tot ? parts.filter(p => p[1] > 0).map(p => h('i', { style: 'flex:' + p[1] + ';background:' + OV_COLOR[p[2]], title: p[0] + ': ' + p[1] })) : null),
     h('div', { class: 'seg-lg' }, parts.map(p => h('span', { class: (p[1] ? '' : 'zero') + (p[3] ? ' click' : ''), onclick: p[3] || null },
       h('i', { class: 'dot', style: 'background:' + OV_COLOR[p[2]] }), p[0], ' ', h('b', null, p[1])))));
 }
@@ -994,17 +994,17 @@ function renderCheckPanel(act, d, day) {
   act.appendChild(h('div', { class: 'steps' }, steps.map((s, i) => h('div', { class: 'step' + (s.done ? ' done' : '') + (s === next ? ' next' : '') },
     h('div', { class: 'n' }, s.done ? '✓' : i + 1), h('div', null, h('b', null, s.label), h('div', { class: 'small muted' }, s.done ? 'lúc ' + s.done : 'dự kiến ' + s.at))))));
 
-  // chọn hình thức: mặc định theo lịch, chỉ mở khi muốn đổi
-  const modeBox = (preset) => {
+  // chọn hình thức thực tế: chọn sẵn theo lịch, khác lịch thì bấm đổi ngay trước khi check-in
+  const modeBox = (preset, plan) => {
     let mode = preset || 'Offline';
     const wrap = h('div', { class: 'small', style: 'margin:10px 0' });
-    const draw = (open) => {
+    const draw = () => {
       clear(wrap);
-      if (!open) { addKids(wrap, ['Hình thức: ', modeBadge(mode), ' (theo lịch) · ', h('a', { href: '#', onclick: e => { e.preventDefault(); draw(true); } }, 'Đổi')]); return; }
-      const seg = h('div', { class: 'seg' }, ['Offline', 'Online'].map(m => h('button', { class: m === mode ? 'on' : '', onclick: () => { mode = m; draw(true); } }, m === 'Offline' ? 'Tại văn phòng' : 'Online')));
-      addKids(wrap, [h('div', { class: 'muted', style: 'margin-bottom:6px' }, 'Hình thức làm việc'), seg]);
+      const seg = h('div', { class: 'seg' }, ['Offline', 'Online'].map(m => h('button', { class: m === mode ? 'on' : '', onclick: () => { mode = m; draw(); } }, m === 'Offline' ? 'Offline (văn phòng)' : 'Online')));
+      addKids(wrap, [h('div', { style: 'margin-bottom:6px' }, h('b', null, 'Hình thức làm thực tế'), plan ? h('span', { class: 'muted' }, ' · lịch đăng ký: ' + plan) : null), seg,
+        plan && plan !== mode ? h('div', { style: 'margin-top:6px;color:var(--warn)' }, 'Khác lịch đăng ký, hệ thống sẽ ghi nhận là ' + mode + '.') : null]);
     };
-    draw(false);
+    draw();
     return { el: wrap, get: () => mode };
   };
   const checkoutBox = () => {
@@ -1025,7 +1025,8 @@ function renderCheckPanel(act, d, day) {
 
   if (!next) { act.appendChild(h('div', { class: 'alert info', style: 'margin-top:12px;display:flex;align-items:center;gap:10px' }, 'Đã hoàn thành chấm công hôm nay. Tổng ' + (hrs(day.minutes) || '0h') + '.')); act.appendChild(checkoutBox()); return; }
   if (next.key === 'in') {
-    const mb = modeBox(startsPm && day.pmMode ? day.pmMode : day.mode);
+    const plan0 = planned ? (startsPm && day.pmMode ? day.pmMode : day.mode) : '';
+    const mb = modeBox(plan0, plan0);
     act.appendChild(mb.el);
     act.appendChild(abtn(firstLabel, async () => { const r = await call('checkIn', { mode: mb.get() }); toast('Đã check-in lúc ' + r.time, 'ok'); reload(); }, 'pri big'));
     if (!planned) act.appendChild(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Hôm nay bạn không có lịch, check-in sẽ được tính là làm ngoài lịch.'));
@@ -1036,7 +1037,7 @@ function renderCheckPanel(act, d, day) {
     if (toMin(now) < toMin(S.amEnd)) {
       act.appendChild(h('div', { class: 'alert info', style: 'margin-top:12px' }, 'Đang làm ca sáng. Nút "Check-in ca chiều" mở từ ' + S.amEnd + ' (ca chiều bắt đầu ' + S.pmStart + ').'));
     } else {
-      const mb = modeBox(day.pmMode || day.mode);
+      const mb = modeBox(day.pmMode || day.actualMode || day.mode, day.pmMode || day.mode);
       act.appendChild(mb.el);
       act.appendChild(abtn('Check-in ca chiều', async () => { const r = await call('checkIn', { mode: mb.get() }); toast('Đã check-in ca chiều lúc ' + r.time, 'ok'); reload(); }, 'pri big'));
     }
@@ -1341,7 +1342,7 @@ function daysTable(days, onEdit) {
     { label: 'Dự kiến', get: x => x.start ? x.start + '–' + x.end : '' },
     { label: 'Check-in', get: x => [x.checkIn, x.pmCheckIn ? h('div', { class: 'small muted' }, 'chiều ' + x.pmCheckIn) : (x.needPm && x.checkIn ? h('div', { class: 'small', style: 'color:var(--bad)' }, 'thiếu ca chiều') : null)] },
     { label: 'Check-out', get: x => x.checkOut },
-    { label: 'Thực tế', get: x => x.checkIn ? modeBadge(x.actualMode) : '' },
+    { label: 'Thực tế', get: x => x.checkIn ? modeBadge(x.realAm, x.realPm) : '' },
     { label: 'Giờ làm', num: true, get: x => hrs(x.minutes) },
     { label: 'Trạng thái', get: x => bd(x.status, x.cls) },
     { label: 'Báo cáo', get: x => repBadge(x) },
@@ -1658,7 +1659,7 @@ function cellBox(x) {
   return h('div', { class: 'cellbox ' + x.cls },
     hasPlan ? h('div', null, h('b', null, x.shift), ' ', modeBadge(x.mode, x.pmMode)) : h('div', { class: 'muted' }, x.holiday ? 'Lễ' : (x.shift === 'Nghỉ' ? 'Nghỉ (ĐK)' : '—')),
     hasPlan ? h('div', { class: 't' }, x.start + '–' + x.end) : null,
-    x.checkIn ? h('div', null, '⏱ ' + x.checkIn + '–' + (x.checkOut || '…'), x.actualMode && x.actualMode !== x.mode && hasPlan ? [' ', modeBadge(x.actualMode)] : '',
+    x.checkIn ? h('div', null, '⏱ ' + x.checkIn + '–' + (x.checkOut || '…'), hasPlan && (x.realAm !== x.mode || (x.realPm && x.realPm !== (x.pmMode || x.mode))) ? [' ', modeBadge(x.realAm, x.realPm)] : '',
       ' ', h('span', { title: x.reported ? 'Đã báo cáo công việc' : 'Chưa báo cáo công việc', style: 'color:var(--' + (x.reported ? 'ok' : 'bad') + ');font-weight:700' }, x.reported ? 'BC✓' : 'BC✗')) : null,
     (x.cls !== 'plan' && x.cls !== 'off') ? h('div', null, bd(x.status, x.cls)) : null,
     x.notes.length ? h('div', { class: 'small muted', title: x.notes.join('\n') }, '★ ' + x.notes[0] + (x.notes.length > 1 ? ' (+' + (x.notes.length - 1) + ')' : '')) : null);
@@ -1676,9 +1677,10 @@ function dayEditModal(intern, x, onDone) {
     { key: 'checkIn', label: 'Check-in', type: 'time' },
     { key: 'pmCheckIn', label: 'Check-in ca chiều (nếu có)', type: 'time' },
     { key: 'checkOut', label: 'Check-out', type: 'time' },
-    { key: 'mode', label: 'Hình thức thực tế', type: 's', opt: 'mode' },
+    { key: 'mode', label: 'Hình thức thực tế (ca sáng nếu làm cả ngày)', type: 's', opt: 'mode' },
+    { key: 'pmMode', label: 'Ca chiều thực tế (trống = giống ca sáng)', type: 's', options: ['Offline', 'Online'] },
     { key: 'note', label: 'Ghi chú chỉnh sửa', type: 't' }
-  ], { checkIn: x.checkIn, pmCheckIn: x.pmCheckIn || '', checkOut: x.checkOut, mode: x.actualMode || x.mode || 'Offline' });
+  ], { checkIn: x.checkIn, pmCheckIn: x.pmCheckIn || '', checkOut: x.checkOut, mode: x.realAm || x.mode || 'Offline', pmMode: x.checkIn ? (x.realPm && x.realPm !== x.realAm ? x.realPm : '') : (x.pmMode || '') });
   const m = modal(intern.fullName + ' · ' + WDL[wdOf(x.date)] + ' ' + fd(x.date), h('div', null,
     h('div', { class: 'chip-row', style: 'margin-bottom:10px' }, bd(x.status, x.cls), x.notes.map(n => bd(n, 'info'))),
     x.report ? h('div', { class: 'alert info' }, 'Báo cáo: ' + x.report) : null,
@@ -1710,7 +1712,7 @@ async function pgDaily(main, params) {
     { label: 'Lịch', get: r => r.day.shift && r.day.shift !== 'Nghỉ' ? [r.day.shift, ' ', modeBadge(r.day.mode, r.day.pmMode), h('div', { class: 'small muted' }, r.day.start + '–' + r.day.end)] : h('span', { class: 'muted' }, r.day.holiday || r.day.shift || '—') },
     { label: 'Check-in', get: r => [r.day.checkIn, r.day.pmCheckIn ? h('div', { class: 'small muted' }, 'chiều ' + r.day.pmCheckIn) : (r.day.needPm && r.day.checkIn ? h('div', { class: 'small', style: 'color:var(--bad)' }, 'thiếu ca chiều') : null)] },
     { label: 'Check-out', get: r => r.day.checkOut },
-    { label: 'Thực tế', get: r => r.day.checkIn ? modeBadge(r.day.actualMode) : '' },
+    { label: 'Thực tế', get: r => r.day.checkIn ? modeBadge(r.day.realAm, r.day.realPm) : '' },
     { label: 'Giờ làm', num: true, get: r => hrs(r.day.minutes) },
     { label: 'Tình trạng', get: r => bd(r.day.status, r.day.cls) },
     { label: 'Báo cáo', get: r => repBadge(r.day) },
