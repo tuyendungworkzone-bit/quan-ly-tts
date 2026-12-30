@@ -1402,7 +1402,7 @@ function renderWeekForm(main, d, params, onSaved) {
   const spDays = d.days.filter(x => x.holiday || x.online);
   if (spDays.length || cap) main.appendChild(h('div', { class: 'card weeknote' }, h('b', null, 'Lưu ý tuần này'), h('ul', null,
     spDays.map(x => h('li', null, h('b', null, WDN[x.wd] + ' ' + fdShort(x.date) + ': ' + (x.holiday ? 'nghỉ (' + x.holiday + ')' : 'online ' + onlineScope(x.online)) + '. '), x.holiday ? x.holidayNote : x.online.note)),
-    cap ? h('li', null, 'Mỗi ca (sáng, chiều) tối đa ' + cap + ' bạn offline, ai đăng ký trước giữ chỗ trước.' + (d.maxOffline ? ' Tuần này mỗi bạn chọn ' + d.min.offline + '–' + d.maxOffline + ' buổi offline.' : '')) : null)));
+    cap ? h('li', null, 'Mỗi ca (sáng, chiều) tối đa ' + cap + ' bạn offline, ai đăng ký trước giữ chỗ trước.' + (d.maxOffline ? ' Tuần này mỗi bạn chọn ' + d.min.offline + '–' + d.maxOffline + ' buổi offline.' : '') + (d.min.offline ? ' Chọn nhiều hơn ' + d.min.offline + ' buổi thì phải còn đủ chỗ cho các bạn chưa đăng ký.' : '')) : null)));
   const cards = d.days.map(day => {
     const reg = day.reg || {};
     const isMix = reg.shift === 'Cả ngày' && reg.pmMode && reg.pmMode !== reg.mode;
