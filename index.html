@@ -634,6 +634,7 @@ function hrs(min) { return min ? (Math.round(min / 6) / 10) + 'h' : ''; }
 function toMin(t) { if (!t) return null; const p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
 function isMgr() { const r = App.boot.me.role; return r === 'admin' || r === 'leader'; }
 function isAdmin() { return App.boot.me.role === 'admin'; }
+function canView() { return isMgr() || !!App.boot.me.viewAll; }
 function units(shift) { return shift === 'Cả ngày' ? 2 : (shift === 'Sáng' || shift === 'Chiều' ? 1 : 0); }
 
 const STATUS_CLS = { 'Ứng viên': 'off', 'Hẹn phỏng vấn': 'pending', 'Đã phỏng vấn': 'info', 'Không đạt': 'bad', 'Nhận việc': 'extra', 'Training': 'violet', 'Đang làm': 'ok', 'Tạm nghỉ': 'warn', 'Hoàn thành thực tập': 'holiday', 'Nghỉ việc': 'bad' };
@@ -810,21 +811,24 @@ const PAGES = [
   { id: 'recruit', label: 'Tuyển dụng', icon: '🎯', who: 'mgr', grp: 'ns', render: pgRecruit },
   { id: 'interns', label: 'Thực tập sinh', icon: '👥', who: 'mgr', grp: 'ns', render: pgInterns },
   { id: 'regs', label: 'Đăng ký lịch', icon: '🗓', who: 'mgr', grp: 'cc', render: pgRegs },
-  { id: 'week', label: 'Lịch & chấm công tuần', icon: '📅', who: 'mgr', grp: 'cc', render: pgWeek },
-  { id: 'daily', label: 'Chấm công theo ngày', icon: '⏱', who: 'mgr', grp: 'cc', render: pgDaily },
+  { id: 'week', label: 'Lịch & chấm công tuần', icon: '📅', who: 'view', grp: 'cc', render: pgWeek },
+  { id: 'daily', label: 'Chấm công theo ngày', icon: '⏱', who: 'view', grp: 'cc', render: pgDaily },
   { id: 'requests', label: 'Duyệt đơn', icon: '✅', who: 'mgr', grp: 'cc', render: pgRequests, count: 'req' },
-  { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'mgr', grp: 'ht', render: pgReport },
-  { id: 'pay', label: 'Lương thưởng', icon: '💰', who: 'admin', grp: 'ht', render: pgPay },
+  { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'view', grp: 'ht', render: pgReport },
+  { id: 'pay', label: 'Lương thưởng', icon: '💰', who: 'pay', grp: 'ht', render: pgPay },
   { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', grp: 'ht', render: pgSettings }
 ];
 function allowed(p) {
   const me = App.boot.me;
   if (p.who === 'intern') return !!me.internId;
   if (p.who === 'mgr') return isMgr();
+  if (p.who === 'view') return canView();
+  if (p.who === 'pay') return isAdmin() || !!me.viewPay;
   if (p.who === 'admin') return isAdmin();
 }
 
 async function start() {
+  clearReadCache(); // đổi tài khoản trên cùng máy: không dùng lại dữ liệu của người trước
   try {
     App.boot = await call('bootstrap', { home: true });
     App.prefetch = App.boot.home || null;
@@ -852,7 +856,7 @@ async function start() {
     return;
   }
   renderShell();
-  go(App.prefetch ? App.prefetch.page : (me.internId && !isMgr() ? 'today' : 'dash'));
+  go(App.prefetch ? App.prefetch.page : (isMgr() ? 'dash' : me.internId ? 'today' : 'daily'));
   if (isMgr()) {
     if (App.prefetch && App.prefetch.page === 'dash') setReqBadge(App.prefetch.data.kpi.pendingReq);
     else refreshCounts();
@@ -861,7 +865,7 @@ async function start() {
 
 function renderShell() {
   const me = App.boot.me;
-  const roleName = { admin: 'Quản trị (HR)', leader: 'Trưởng nhóm / Mentor', intern: 'Thực tập sinh' }[me.role];
+  const roleName = { admin: 'Quản trị (HR)', leader: 'Trưởng nhóm / Mentor', viewer: 'Chỉ xem', intern: 'Thực tập sinh' }[me.role];
   const nav = h('nav', { class: 'nav', id: 'nav' });
   let lastWho = null;
   PAGES.filter(allowed).forEach(p => {
@@ -880,7 +884,7 @@ function renderShell() {
     h('header', { class: 'topbar' },
       h('div', { class: 'topin' },
         h('div', { class: 'brand' }, window.WZ_ASSETS ? h('img', { src: WZ_ASSETS.logo, alt: company, class: 'brand-logo' }) : h('span', { class: 'logo' }, 'WZ'),
-          h('div', { style: window.WZ_ASSETS ? 'border-left:1px solid var(--line);padding-left:12px' : '' }, h('b', null, window.WZ_ASSETS ? 'Quản lý Thực tập sinh' : company + ' · Thực tập sinh'), h('small', null, roleName === 'Thực tập sinh' ? 'Chấm công · đăng ký lịch · đơn từ' : 'Chế độ quản lý · theo dõi toàn bộ TTS'))),
+          h('div', { style: window.WZ_ASSETS ? 'border-left:1px solid var(--line);padding-left:12px' : '' }, h('b', null, window.WZ_ASSETS ? 'Quản lý Thực tập sinh' : company + ' · Thực tập sinh'), h('small', null, roleName === 'Thực tập sinh' ? 'Chấm công · đăng ký lịch · đơn từ' : me.role === 'viewer' ? 'Chế độ chỉ xem' : 'Chế độ quản lý · theo dõi toàn bộ TTS'))),
         nav),
       h('div', { class: 'metabar' }, me.name + ' · ' + me.email + ' · ' + roleName + ' · ',
         getToken() ? h('a', { href: '#', onclick: e => { e.preventDefault(); logout(); } }, 'Đăng xuất') : null)),
@@ -1643,13 +1647,13 @@ async function pgWeek(main, params) {
   team.onchange = () => go('week', { weekStart: ws, team: team.value });
   main.appendChild(weekNav(d.weekStart, w => go('week', { weekStart: w, team: team.value }), team));
   main.appendChild(h('div', { class: 'legend' }, [['Đúng giờ', 'ok'], ['Đi muộn / về sớm', 'warn'], ['Vắng không phép', 'absent'], ['Nghỉ có phép', 'leave'], ['Đang làm', 'working'], ['Chưa check-in', 'pending'], ['Có lịch', 'plan'], ['Làm ngoài lịch', 'extra'], ['Nghỉ lễ', 'holiday']].map(([l, c]) => bd(l, c)),
-    h('span', { class: 'small muted' }, ' · Bấm vào ô để sửa lịch/chấm công')));
+    isMgr() ? h('span', { class: 'small muted' }, ' · Bấm vào ô để sửa lịch/chấm công') : null));
   const today = App.boot.today;
   const tbl = h('table', { class: 'tbl wk' },
     h('thead', null, h('tr', null, h('th', null, 'Thực tập sinh'), d.dates.map(x => h('th', { class: x === today ? 'today' : '' }, dayLabel(x), d.totals[d.dates.indexOf(x)].holiday ? h('div', { class: 'small' }, d.totals[d.dates.indexOf(x)].holiday) : null)), h('th', null, 'Tổng tuần'))),
     h('tbody', null, d.rows.map(r => h('tr', null,
-      h('td', { style: 'cursor:pointer', onclick: () => internModal(r.intern.id, () => reload({ weekStart: ws, team: team.value })) }, h('b', null, r.intern.fullName), h('div', { class: 'small muted' }, r.intern.team || ''), r.warn.map(w => h('div', { class: 'warnline' }, w))),
-      r.days.map(x => h('td', { class: 'cell edit' + (x.date === today ? ' today' : ''), onclick: () => dayEditModal(r.intern, x, () => reload({ weekStart: ws, team: team.value })) }, cellBox(x))),
+      h('td', r.intern.canEdit ? { style: 'cursor:pointer', onclick: () => internModal(r.intern.id, () => reload({ weekStart: ws, team: team.value })) } : null, h('b', null, r.intern.fullName), h('div', { class: 'small muted' }, r.intern.team || ''), r.warn.map(w => h('div', { class: 'warnline' }, w))),
+      r.days.map(x => h('td', r.intern.canEdit ? { class: 'cell edit' + (x.date === today ? ' today' : ''), onclick: () => dayEditModal(r.intern, x, () => reload({ weekStart: ws, team: team.value })) } : { class: 'cell' + (x.date === today ? ' today' : '') }, cellBox(x))),
       h('td', { class: 'small nowrap' }, 'ĐK: ', h('b', null, r.sum.regUnits), ' buổi', h('br'), 'Off ', r.sum.regOffline, ' · On ', r.sum.regOnline, h('br'), 'Làm: ', r.sum.workDays, ' ngày, ', r.sum.hours, 'h')))),
     h('tfoot', null, h('tr', null, h('td', null, 'Số người'), d.totals.map(t => h('td', { class: 'small' }, 'Off ' + t.offline + ' · On ' + t.online + (t.leave ? ' · Nghỉ ' + t.leave : ''))), h('td', null, ''))));
   main.appendChild(d.rows.length ? h('div', { class: 'tbl-wrap', style: 'max-height:75vh' }, tbl) : h('div', { class: 'card empty' }, 'Không có TTS đang hoạt động'));
@@ -1717,7 +1721,7 @@ async function pgDaily(main, params) {
     { label: 'Tình trạng', get: r => bd(r.day.status, r.day.cls) },
     { label: 'Báo cáo', get: r => repBadge(r.day) },
     { label: 'Ghi chú', get: r => h('span', { class: 'small' }, [r.day.report, r.day.notes.join(' · ')].filter(Boolean).join(' — ')) },
-    { label: '', get: r => btn('Sửa', () => dayEditModal(r.intern, r.day, () => reload(params)), 'sm') }
+    { label: '', get: r => !r.intern.canEdit ? '' : btn('Sửa', () => dayEditModal(r.intern, r.day, () => reload(params)), 'sm') }
   ], rows, { empty: 'Không có dữ liệu', maxH: '72vh' }));
 }
 
@@ -1762,7 +1766,7 @@ async function pgReport(main, params) {
   header(main, 'Tổng hợp tháng ' + month.slice(5) + '/' + month.slice(0, 4), 'Online/offline tính theo buổi (1 ngày = 2 buổi). Số liệu thực tế tính đến hôm nay.');
   const team = sel(teamOptions('Tất cả team'), params.team || ''); team.onchange = () => go('report', { month, team: team.value });
   main.appendChild(h('div', { class: 'toolbar' }, monthPicker(month, m => go('report', { month: m, team: team.value })), team, h('span', { class: 'sp' }),
-    abtn(window.WZ_CLAUDE ? 'Tải file CSV' : 'Xuất ra Google Sheet', async () => { const r = await call('exportMonth', { month, team: team.value }); if (r.csv) { await window.wzSaveFile(r.filename, r.csv); return; } toast('Đã xuất sheet ' + r.sheet, 'ok'); window.open(r.url, '_blank'); }, 'pri')));
+    !isMgr() ? null : abtn(window.WZ_CLAUDE ? 'Tải file CSV' : 'Xuất ra Google Sheet', async () => { const r = await call('exportMonth', { month, team: team.value }); if (r.csv) { await window.wzSaveFile(r.filename, r.csv); return; } toast('Đã xuất sheet ' + r.sheet, 'ok'); window.open(r.url, '_blank'); }, 'pri')));
   const T = { regDays: 0, regUnits: 0, regOffline: 0, regOnline: 0, workDays: 0, workOffline: 0, workOnline: 0, hours: 0, late: 0, early: 0, leave: 0, absent: 0, forgot: 0, changes: 0, notReported: 0, parkDays: 0, parkFee: 0 };
   d.rows.forEach(r => { for (const k in T) T[k] += +r.sum[k] || 0; });
   const vnd = v => (+v || 0).toLocaleString('vi-VN') + 'đ';
@@ -1792,7 +1796,7 @@ async function pgReport(main, params) {
     n(['parkDays', 'Ngày gửi xe']),
     { label: 'Tiền gửi xe', num: true, get: r => vnd(r.sum.parkFee) }
   ], d.rows, {
-    onRow: r => internModal(r.intern.id), maxH: '72vh', empty: 'Chưa có dữ liệu tháng này',
+    onRow: isMgr() ? r => { if (r.intern.canEdit) internModal(r.intern.id); } : null, maxH: '72vh', empty: 'Chưa có dữ liệu tháng này',
     foot: ['Tổng (' + d.rows.length + ' TTS)', '', T.regDays, T.regUnits, T.regOffline, T.regOnline, T.workDays, T.workOffline, T.workOnline, T.hours, T.late, T.early, T.leave, T.absent, T.forgot, T.changes, T.notReported, '', T.parkDays, vnd(T.parkFee)]
   }));
 }
@@ -2306,6 +2310,9 @@ async function pgSettings(main) {
   }  const f = buildForm([
     { key: 'companyName', label: 'Tên công ty' },
     { key: 'adminEmails', label: 'Email quản trị (HR), cách nhau dấu phẩy', full: true },
+    { key: 'viewerEmails', label: 'Email chỉ xem chấm công, cách nhau dấu phẩy', full: true, hint: 'Xem lịch, chấm công, tổng hợp tháng của mọi team. Không sửa, không duyệt, không thấy hồ sơ và lương thưởng' },
+    { key: 'payViewerEmails', label: 'Email chỉ xem chấm công và lương thưởng, cách nhau dấu phẩy', full: true, hint: 'Như trên, xem thêm tab Lương thưởng' },
+    { key: 'mcpWrite', label: 'Cho sửa công, duyệt đơn qua Claude', type: 's', options: ['Không', 'Có'], hint: 'Chỉ áp dụng cho HR và trưởng nhóm. Không = qua Claude chỉ xem' },
     { key: 'workStart', label: 'Giờ bắt đầu làm việc', type: 'time' },
     { key: 'workEnd', label: 'Giờ kết thúc', type: 'time' },
     { key: 'graceMinutes', label: 'Số phút muộn/sớm được bỏ qua', type: 'n' },
