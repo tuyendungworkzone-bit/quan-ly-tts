@@ -816,7 +816,9 @@ const PAGES = [
   { id: 'requests', label: 'Duyệt đơn', icon: '✅', who: 'mgr', grp: 'cc', render: pgRequests, count: 'req' },
   { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'view', grp: 'ht', render: pgReport },
   { id: 'pay', label: 'Lương thưởng', icon: '💰', who: 'pay', grp: 'ht', render: pgPay },
-  { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', grp: 'ht', render: pgSettings }
+  { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', grp: 'ht', render: pgSettings },
+  // Không nằm trên thanh tab: mở bằng liên kết "Dùng với Claude" cạnh nút Đăng xuất. Mở cho cả TTS thì đổi who thành 'all'
+  { id: 'claude', label: 'Dùng với Claude', who: 'view', hidden: true, render: pgClaude }
 ];
 function allowed(p) {
   const me = App.boot.me;
@@ -825,6 +827,7 @@ function allowed(p) {
   if (p.who === 'view') return canView();
   if (p.who === 'pay') return isAdmin() || !!me.viewPay;
   if (p.who === 'admin') return isAdmin();
+  if (p.who === 'all') return true;
 }
 
 async function start() {
@@ -868,7 +871,7 @@ function renderShell() {
   const roleName = { admin: 'Quản trị (HR)', leader: 'Trưởng nhóm / Mentor', viewer: 'Chỉ xem', intern: 'Thực tập sinh' }[me.role];
   const nav = h('nav', { class: 'nav', id: 'nav' });
   let lastWho = null;
-  PAGES.filter(allowed).forEach(p => {
+  PAGES.filter(p => !p.hidden && allowed(p)).forEach(p => {
     const grp = p.who === 'intern' ? 'i' : p.grp;
     if (lastWho && grp !== lastWho) nav.appendChild(h('span', { class: 'sep' }));
     lastWho = grp;
@@ -887,6 +890,7 @@ function renderShell() {
           h('div', { style: window.WZ_ASSETS ? 'border-left:1px solid var(--line);padding-left:12px' : '' }, h('b', null, window.WZ_ASSETS ? 'Quản lý Thực tập sinh' : company + ' · Thực tập sinh'), h('small', null, roleName === 'Thực tập sinh' ? 'Chấm công · đăng ký lịch · đơn từ' : me.role === 'viewer' ? 'Chế độ chỉ xem' : 'Chế độ quản lý · theo dõi toàn bộ TTS'))),
         nav),
       h('div', { class: 'metabar' }, me.name + ' · ' + me.email + ' · ' + roleName + ' · ',
+        allowed(PAGES.find(p => p.id === 'claude')) ? [h('a', { href: '#', onclick: e => { e.preventDefault(); go('claude'); } }, 'Dùng với Claude'), ' · '] : null,
         getToken() ? h('a', { href: '#', onclick: e => { e.preventDefault(); logout(); } }, 'Đăng xuất') : null)),
     h('main', { class: 'main', id: 'main' })));
 }
@@ -2289,6 +2293,44 @@ function postForm(p, onDone) {
   const m = modal(p.id ? 'Sửa bài đăng' : 'Thêm bài đăng tuyển dụng', f.el, [btn('Hủy', () => m.close()),
     p.id && isAdmin() ? abtn('Xóa', async () => { if (await confirmBox('Xóa bài đăng này?')) { await call('deletePost', { id: p.id }); m.close(); onDone && onDone(); } }, 'bad') : null,
     abtn('Lưu', async () => { await call('savePost', { data: Object.assign({ id: p.id }, f.get()) }); m.close(); toast('Đã lưu bài đăng', 'ok'); App.boot = await call('bootstrap'); onDone && onDone(); }, 'pri')].filter(Boolean), { wide: true });
+}
+
+/* ================= HƯỚNG DẪN KẾT NỐI CLAUDE (cổng MCP) ================= */
+const MCP_URL = 'https://quan-ly-tts-mcp.tuyendung-workzone.workers.dev/mcp';
+function pgClaude(main) {
+  const me = App.boot.me, intern = !canView(), pay = isAdmin() || !!me.viewPay;
+  clear(main);
+  header(main, 'Dùng với Claude', 'Hỏi lịch, chấm công, tổng hợp tháng ngay trong Claude, không cần mở trang này');
+  const url = inp('text', MCP_URL, { readonly: true, style: 'flex:1;min-width:240px;font-family:monospace;font-size:12.5px' });
+  const copy = btn('Sao chép địa chỉ', async () => {
+    try { await navigator.clipboard.writeText(MCP_URL); } catch (e) { url.select(); document.execCommand('copy'); }
+    toast('Đã sao chép địa chỉ', 'ok');
+  }, 'pri');
+  const list = (tag, items) => h(tag, { style: 'margin:0;padding-left:22px;line-height:1.9' }, items.map(x => h('li', null, x)));
+  const b = s => h('b', null, s);
+  main.appendChild(h('div', { class: 'card' }, h('h3', null, '1. Thêm kết nối (làm một lần)'),
+    h('div', { class: 'toolbar', style: 'margin:0 0 12px' }, url, copy),
+    list('ol', [
+      ['Mở ', h('a', { href: 'https://claude.ai/settings/connectors', target: '_blank', rel: 'noopener' }, 'phần Connectors trong Claude ↗'), ' bằng đúng tài khoản Claude bạn hay dùng.'],
+      ['Bấm ', b('Add custom connector'), '. Đặt tên ', b('Thực tập sinh Work Zone'), ', dán địa chỉ ở trên rồi bấm ', b('Add'), '.'],
+      ['Bấm ', b('Connect'), ' ở dòng vừa thêm.'],
+      ['Nhập email ', b(me.email), ', rồi nhập mã 6 số gửi về email đó.']
+    ]),
+    h('div', { class: 'alert info', style: 'margin:14px 0 0' }, 'Không thấy nút Add custom connector? Tài khoản Claude do công ty quản lý thì chỉ người giữ tài khoản chủ (Owner) thêm được. Họ thêm một lần, sau đó bạn chỉ cần bấm Connect.'),
+    h('p', { class: 'small muted', style: 'margin:12px 0 0' }, 'Đừng nhầm với "Workzone TTS MCP" (tts.workzone.ai.vn): đó là công cụ tạo giọng đọc.')));
+  main.appendChild(h('div', { class: 'card' }, h('h3', null, '2. Hỏi thử'),
+    list('ul', ['Tôi đang có quyền gì trong Quản lý TTS?'].concat(intern
+      ? ['Tháng này tôi đi làm bao nhiêu ngày?', 'Đơn xin nghỉ của tôi được duyệt chưa?']
+      : ['Hôm nay ai chưa check-in?', 'Tuần này ai đăng ký thiếu buổi?', 'Tổng hợp công tháng này'],
+      pay ? ['Lương thưởng tháng này của từng bạn?'] : [], isMgr() ? ['Có đơn nào đang chờ duyệt không?'] : []).map(x => '“' + x + '”'))));
+  main.appendChild(h('div', { class: 'card' }, h('h3', null, '3. Bạn xem được gì'),
+    list('ul', [
+      intern ? 'Chỉ công và đơn từ của chính bạn.' : (isAdmin() || me.viewAll ? 'Lịch, chấm công, tổng hợp tháng của mọi team.' : 'Lịch, chấm công, tổng hợp tháng của team bạn phụ trách.'),
+      intern ? null : (pay ? 'Có xem được lương thưởng.' : 'Không xem được lương thưởng.'),
+      isAdmin() ? 'Sửa công, duyệt đơn qua Claude: đang ' + (App.boot.settings.mcpWrite === 'Có' ? 'bật' : 'tắt') + '. Đổi trong Cài đặt.' : isMgr() ? 'Sửa công, duyệt đơn qua Claude: chỉ dùng được khi HR bật.' : 'Chỉ xem, không sửa được dữ liệu.',
+      'Claude không nhận CCCD, số điện thoại, email cá nhân và ghi chú phỏng vấn của TTS.',
+      'Phiên kết nối dài 30 ngày, hết hạn thì bấm Connect lại.'
+    ].filter(Boolean))));
 }
 
 /* ================= ADMIN: CÀI ĐẶT ================= */
