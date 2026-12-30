@@ -2143,7 +2143,7 @@ function payRules(d, vnd, forTts) {
     row('Ngày đi làm', 'Tính theo chấm công thực tế. Làm 1 buổi cũng tính 1 ngày.'),
     row('Tiền gửi xe', vnd(App.boot.settings.parkingFee) + ' cho mỗi ngày có làm offline. Ngày có cả buổi onl và off tính là ngày off.'),
     row('Thử việc', 'Nghỉ khi chưa đủ ' + d.trialDays + ' ngày đi làm thì không tính phụ cấp và tiền gửi xe.'),
-    row('Thưởng theo kết quả', 'Thưởng % theo kết quả công việc, tỷ lệ trao đổi khi phỏng vấn.' + (forTts ? '' : ' Khoản này chưa cộng vào bảng trên.')));
+    row('Thưởng theo kết quả', 'Thưởng % theo kết quả công việc, tỷ lệ trao đổi khi nhận việc.' + (forTts ? '' : ' Khoản này chưa cộng vào bảng trên.')));
 }
 /* Trang cho TTS: chỉ quy tắc tính và JD, không gọi lệnh payroll (số tiền từng bạn chỉ HR xem) */
 async function pgRules(main) {
@@ -2292,7 +2292,7 @@ function recKpis() {
 const JDS = [{
   title: 'Thực tập sinh Sale Marketing', team: 'Sale Marketing', file: 'jd-tts-sale-marketing.pdf',
   intro: 'Tham gia chiến dịch quảng bá sản phẩm AI và chuỗi workshop cho chủ shop, doanh nghiệp bán hàng online: tìm khách, kết nối, mời tham dự đến bàn giao cho đội Sales. Chưa có kinh nghiệm được đào tạo từ đầu.',
-  facts: [['Trợ cấp', '1.500.000đ/tháng + thưởng % theo kết quả'], ['Hình thức', 'Kết hợp, văn phòng hoặc từ xa'], ['Lịch làm', 'Offline / Online, xếp theo lịch đăng ký'], ['Số lượng', '4 bạn, sinh viên năm 2 trở lên']],
+  facts: [['Trợ cấp', '1.500.000đ/tháng + thưởng % theo kết quả'], ['Hình thức', 'Kết hợp, văn phòng hoặc từ xa'], ['Lịch làm', 'Offline / Online, xếp theo lịch đăng ký'], ['Đối tượng', 'Sinh viên năm 2 trở lên hoặc mới tốt nghiệp']],
   parts: [
     ['Chiến dịch sản phẩm', ['Đăng bài, chia sẻ nội dung chiến dịch của WorkZone trên các kênh được phân công.', 'Tìm chủ shop, doanh nghiệp bán hàng online từ danh sách có sẵn, các nhóm và cộng đồng kinh doanh.', 'Lọc theo tệp khách được giao, ghi thông tin và nhu cầu khách vào CRM.', 'Chuyển khách phù hợp cho đội Sales tư vấn.']],
     ['Chuỗi workshop', ['Mời khách phù hợp qua điện thoại hoặc Zalo/Messenger theo kịch bản.', 'Giới thiệu nội dung workshop, trả lời câu hỏi và hướng dẫn khách đăng ký.', 'Chăm sóc các khách mời tại workshop.', 'Cập nhật CRM, báo cáo cuối ngày và góp ý để kịch bản tốt hơn.']],
