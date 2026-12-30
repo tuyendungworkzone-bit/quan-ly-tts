@@ -1820,6 +1820,7 @@ async function pgPay(main, params) {
     h('div', { class: 'card' }, h('h3', null, 'Tiền gửi xe'), table([name, col('Onl (ngày)', r => r.onl), col('Off (ngày)', r => r.off), col('Tiền gửi xe nhận', r => h('b', null, vnd(r.parkFee)))], d.rows,
       opts(['Tổng', sum('onl'), sum('off'), vnd(sum('parkFee'))])))));
   main.appendChild(h('div', { class: 'small muted' }, 'Làm 1 buổi cũng tính 1 ngày. Ngày có cả buổi onl và off tính là ngày off.'));
+  if ((d.excluded || []).length) main.appendChild(h('div', { class: 'small muted' }, 'Không tính vì nghỉ khi chưa đủ ' + d.trialDays + ' ngày thử việc: ' + d.excluded.map(x => x.name + ' (' + x.days + ' ngày)').join(', ') + '.'));
 }
 
 /* ================= ADMIN: TEAM ================= */
