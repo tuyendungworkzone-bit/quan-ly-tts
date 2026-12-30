@@ -639,6 +639,8 @@ const NO_CACHE_CLEAR = { bootstrap: 1, requestCode: 1, verifyCode: 1 };
 const READ_TTL = 45000;
 const readCache = new Map();
 function clearReadCache() { readCache.clear(); }
+// Link gửi cho mọi người: trang GitHub Pages. Đổi địa chỉ trang thì sửa ở đây
+const PUBLIC_URL = 'https://tuyendungworkzone-bit.github.io/quan-ly-tts/';
 function copyLinkBtn() {
   if (!App.boot || !App.boot.appUrl) return null;
   return btn('Sao chép link gửi TTS', async () => { try { await navigator.clipboard.writeText(App.boot.appUrl); toast('Đã sao chép: ' + App.boot.appUrl, 'ok'); } catch (e) { prompt('Sao chép link này:', App.boot.appUrl); } });
@@ -950,6 +952,8 @@ async function start() {
   try {
     App.boot = await call('bootstrap', { home: true });
     App.prefetch = App.boot.home || null;
+    // Chưa đặt publicUrl trong Cài đặt thì máy chủ trả link Apps Script (giao diện cũ): thay bằng trang chính
+    if (/^https:\/\/script\.google\.com\//.test(App.boot.appUrl || '')) App.boot.appUrl = PUBLIC_URL;
   } catch (e) {
     clear(document.getElementById('app')).appendChild(h('div', { class: 'boot' }, h('p', null, 'Lỗi tải hệ thống: ' + e.message)));
     return;
@@ -2565,7 +2569,7 @@ async function pgSettings(main) {
   if (App.boot.appUrl) {
     const urlBox = inp('text', App.boot.appUrl, { readonly: true, style: 'flex:1;min-width:260px;font-family:monospace;font-size:12.5px' });
     main.appendChild(h('div', { class: 'card' }, h('h3', null, 'Link gửi cho thực tập sinh'),
-      h('p', { class: 'small muted', style: 'margin-top:0' }, 'Luôn gửi đúng link này. Không copy link từ thanh địa chỉ của trình duyệt: nếu máy đăng nhập nhiều tài khoản Google, link sẽ bị chèn "/u/số/" và người khác mở sẽ báo lỗi "không thể mở tệp".'),
+      h('p', { class: 'small muted', style: 'margin-top:0' }, 'Gửi link này cho thực tập sinh và quản lý. Mở được trên cả máy tính và điện thoại, đăng nhập bằng email đã khai với HR.'),
       h('div', { class: 'toolbar', style: 'margin:0' }, urlBox, btn('Sao chép link', async () => {
         try { await navigator.clipboard.writeText(App.boot.appUrl); toast('Đã sao chép link', 'ok'); }
         catch (e) { urlBox.select(); document.execCommand('copy'); toast('Đã sao chép link', 'ok'); }
@@ -2589,7 +2593,7 @@ async function pgSettings(main) {
     { key: 'pmCheckIn', label: 'Ngày cả ngày bắt buộc check-in lại ca chiều', type: 's', options: ['Có', 'Không'], hint: 'Có = ngày làm cả ngày cần 3 lần bấm: check-in ca sáng → check-in ca chiều (mở từ giờ nghỉ trưa) → check-out. Không = chỉ check-in đầu ngày + check-out cuối ngày (ngày kết hợp vẫn cần check-in ca chiều).' },
     { key: 'requireReport', label: 'Bắt buộc tick "đã báo cáo" khi check-out', type: 's', options: ['Có', 'Không'] },
     { key: 'reportUrl', label: 'Link trang báo cáo công việc', full: true, hint: 'TTS sẽ thấy nút mở link này ở trang Hôm nay và trên menu' },
-    { key: 'publicUrl', label: 'Link gửi cho TTS (bản GitHub Pages)', full: true, hint: 'Điền link GitHub Pages để mục "Link gửi cho thực tập sinh" dùng link này. Để trống = link Apps Script' },
+    { key: 'publicUrl', label: 'Link gửi cho TTS (bản GitHub Pages)', full: true, hint: 'Chỉ điền khi trang đổi sang địa chỉ khác. Để trống = dùng link trang hiện tại' },
     { key: 'defaultMinShifts', label: 'Số buổi tối thiểu/tuần (mặc định)', type: 'n' },
     { key: 'defaultMinOffline', label: 'Số buổi offline tối thiểu/tuần (mặc định)', type: 'n' },
     { key: 'parkingFee', label: 'Tiền gửi xe mỗi ngày (đ)', type: 'n', hint: 'Tiền gửi xe = số này × số ngày làm offline. Làm offline 1 buổi hay cả ngày đều tính 1 ngày.' },
