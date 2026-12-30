@@ -587,6 +587,24 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid 
 @media (max-width:1100px){.todo-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:900px){.ov-grid.dash2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.todo-row{gap:8px}.todo{padding:10px}.todo b{font-size:22px}.todo span{font-size:12px;line-height:1.3}.pp-list{grid-template-columns:minmax(0,1fr)}}
+/* Lương thưởng */
+.ov-grid.pay-half{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.pay-half>.card{padding-left:14px;padding-right:14px}
+.pay-half .tbl th,.pay-half .tbl td{padding-left:8px;padding-right:8px}
+@media (max-width:1340px){.ov-grid.pay-half{grid-template-columns:minmax(0,1fr)}}
+.pay-rules{margin:14px 0 10px}
+.rule{display:grid;grid-template-columns:170px minmax(0,1fr);gap:4px 16px;padding:9px 0;border-top:1px solid var(--line)}
+.rule:first-of-type{border-top:0}
+/* JD vị trí */
+.jd-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.jd-facts>div{background:var(--pill);border-radius:12px;padding:10px 12px}
+.jd-facts small{display:block;color:var(--ink2);margin-bottom:2px}
+.jd-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 28px}
+a.btn{text-decoration:none}
+.jd-parts h4{margin:10px 0 4px}
+.jd-parts ul{margin:0;padding-left:18px}
+.jd-parts li{margin:3px 0}
+@media (max-width:600px){.rule{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 </head><body>
@@ -664,7 +682,7 @@ function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; 
    không phải chờ máy chủ. Mọi thao tác ghi (lưu, duyệt, check-in…) xóa cache để dữ liệu luôn mới. */
 const READ_ACTIONS = { listInterns: 1, getIntern: 1, getWeek: 1, weekRegistration: 1, daily: 1, myMonth: 1, getMyWeek: 1, listRequests: 1,
   monthReport: 1, recruitData: 1, dashboard: 1, myToday: 1, listHolidays: 1, listPendingSpecials: 1 };
-const NO_CACHE_CLEAR = { bootstrap: 1, requestCode: 1, verifyCode: 1 };
+const NO_CACHE_CLEAR = { bootstrap: 1, payroll: 1, requestCode: 1, verifyCode: 1 };
 const READ_TTL = 45000;
 const readCache = new Map();
 function clearReadCache() { readCache.clear(); }
@@ -2074,13 +2092,25 @@ async function pgReport(main, params) {
 }
 
 /* ================= ADMIN: LƯƠNG THƯỞNG ================= */
+/* Lương thưởng chốt theo ngày: máy chủ tính đến hết ngày hôm qua (d.until), sang ngày mới tự cộng thêm */
+function payNote(d) {
+  if (!d.until || d.month !== addDays(d.until, 1).slice(0, 7)) return null;
+  return d.until < d.month ? 'Tháng mới bắt đầu, số liệu có từ ngày mai.' : 'Tính đến hết ngày ' + fd(d.until) + '. Số liệu cập nhật mỗi ngày một lần, vào đầu ngày.';
+}
+// Trang để mở qua đêm: khi quay lại xem thì lấy số của ngày mới
+let payDay = new Date().toDateString();
+document.addEventListener('visibilitychange', () => {
+  const day = new Date().toDateString();
+  if (document.hidden || App.page !== 'pay' || day === payDay) return;
+  reboot().catch(() => { });
+});
 async function pgPay(main, params) {
   const month = params.month || App.boot.today.slice(0, 7);
   const d = await call('payroll', { month, team: params.team || '' });
-  clear(main);
+  clear(main); payDay = new Date().toDateString();
   const vnd = v => (+v || 0).toLocaleString('vi-VN') + 'đ';
   const sum = k => d.rows.reduce((s, r) => s + (+r[k] || 0), 0);
-  header(main, 'Lương thưởng tháng ' + month.slice(5) + '/' + month.slice(0, 4), month === App.boot.today.slice(0, 7) ? 'Tháng chưa kết thúc, số liệu tính đến hôm nay.' : null);
+  header(main, 'Lương thưởng tháng ' + month.slice(5) + '/' + month.slice(0, 4), payNote(d));
   const team = sel(teamOptions('Tất cả team'), params.team || ''); team.onchange = () => go('pay', { month, team: team.value });
   main.appendChild(h('div', { class: 'toolbar' }, monthPicker(month, m => go('pay', { month: m, team: team.value })), team));
   main.appendChild(h('div', { class: 'ov-grid rm-kpi' },
@@ -2090,17 +2120,29 @@ async function pgPay(main, params) {
   const name = { label: 'Thực tập sinh', get: r => [h('b', null, r.name), h('div', { class: 'small muted' }, r.team || '')] };
   const col = (label, get) => ({ label, num: true, get });
   const right = v => h('div', { style: 'text-align:right' }, v);
-  const opts = foot => ({ maxH: '72vh', empty: 'Chưa có ai đi làm trong tháng này', foot: foot.map((v, i) => i ? right(v) : v) });
-  main.appendChild(h('div', { class: 'ov-grid rm-half' },
+  const opts = foot => ({ maxH: '72vh', empty: d.until && d.until < month ? 'Số liệu ngày đầu tháng sẽ có vào ngày mai' : 'Chưa có ai đi làm trong tháng này', foot: foot.map((v, i) => i ? right(v) : v) });
+  main.appendChild(h('div', { class: 'ov-grid pay-half' },
     h('div', { class: 'card' }, h('h3', null, 'Tổng nhận'), table([name, col('Ngày đi làm', r => r.days + '/' + d.stdDays), col('Phụ cấp', r => vnd(r.allowance)),
       col('Gửi xe', r => vnd(r.parkFee)), col('Tổng nhận', r => h('b', null, vnd(r.total)))], d.rows,
       opts(['Tổng', sum('days'), vnd(sum('allowance')), vnd(sum('parkFee')), vnd(sum('total'))]))),
     h('div', { class: 'card' }, h('h3', null, 'Tiền gửi xe'), table([name, col('Onl (ngày)', r => r.onl), col('Off (ngày)', r => r.off), col('Tiền gửi xe nhận', r => h('b', null, vnd(r.parkFee)))], d.rows,
       opts(['Tổng', sum('onl'), sum('off'), vnd(sum('parkFee'))])))));
-  main.appendChild(h('div', { class: 'small muted' }, 'Làm 1 buổi cũng tính 1 ngày. Ngày có cả buổi onl và off tính là ngày off.'));
+  main.appendChild(payRules(d, vnd));
   if ((d.excluded || []).length) main.appendChild(h('div', { class: 'small muted' }, 'Không tính vì nghỉ khi chưa đủ ' + d.trialDays + ' ngày thử việc: ' + d.excluded.map(x => x.name + ' (' + x.days + ' ngày)').join(', ') + '.'));
 }
 
+/* Quy tắc tính: các con số lấy từ Cài đặt và lịch tháng đang xem, đổi Cài đặt thì chữ tự đổi theo */
+function payRules(d, vnd) {
+  const row = (name, ...kids) => h('div', { class: 'rule' }, h('b', null, name), h('div', null, kids.map(k => h('div', null, k))));
+  const ex = Math.min(20, d.stdDays);
+  return h('div', { class: 'card pay-rules' }, h('h3', null, 'Quy tắc tính lương thưởng'),
+    row('Phụ cấp thực tập', vnd(d.full) + ' × số ngày đi làm ÷ số ngày làm việc của tháng (' + d.stdDays + ' ngày, đã trừ ngày lễ). Tối đa ' + vnd(d.full) + '/tháng.',
+      d.stdDays ? h('span', { class: 'muted' }, 'Ví dụ đi làm ' + ex + ' ngày: ' + vnd(d.full) + ' × ' + ex + ' ÷ ' + d.stdDays + ' = ' + vnd(Math.round(d.full * ex / d.stdDays)) + '.') : null),
+    row('Ngày đi làm', 'Tính theo chấm công thực tế. Làm 1 buổi cũng tính 1 ngày.'),
+    row('Tiền gửi xe', vnd(App.boot.settings.parkingFee) + ' cho mỗi ngày có làm offline. Ngày có cả buổi onl và off tính là ngày off.'),
+    row('Thử việc', 'Nghỉ khi chưa đủ ' + d.trialDays + ' ngày đi làm thì không tính phụ cấp và tiền gửi xe.'),
+    row('Thưởng theo kết quả', 'Thưởng % theo kết quả công việc, tỷ lệ trao đổi khi phỏng vấn. Khoản này chưa cộng vào bảng trên.'));
+}
 /* ================= ADMIN: TEAM ================= */
 function teamsCard() {
   return h('div', { class: 'card' },
@@ -2174,6 +2216,7 @@ function recDraw() {
   if (REC.tab === 'pipeline') recBoard(REC.area);
   else if (REC.tab === 'todo') recruitTodo(REC.area);
   else if (REC.tab === 'month') recruitMonth(REC.area);
+  else if (REC.tab === 'jd') recruitJD(REC.area);
   else if (REC.tab === 'channels') recruitChannels(REC.area, REC.d);
   else recruitPosts(REC.area, REC.d);
   const kb2 = REC.area.querySelector('.kanban'); if (kb2) kb2.scrollLeft = x;
@@ -2231,10 +2274,36 @@ function recKpis() {
       ['Chờ báo kết quả phỏng vấn', waitRes, 'warn', pipe],
       ['Việc HR quá hạn', overdue, 'bad', todo]], 'Không có việc tồn đọng'))].forEach(x => REC.kpi.appendChild(x));
 }
+/* JD các vị trí đang tuyển. Thêm vị trí: thêm 1 mục vào JDS và đưa file PDF lên cùng chỗ với trang (github/site) */
+const JDS = [{
+  title: 'Thực tập sinh Sale Marketing', team: 'Sale Marketing', file: 'jd-tts-sale-marketing.pdf',
+  intro: 'Tham gia chiến dịch quảng bá sản phẩm AI và chuỗi workshop cho chủ shop, doanh nghiệp bán hàng online: tìm khách, kết nối, mời tham dự đến bàn giao cho đội Sales. Chưa có kinh nghiệm được đào tạo từ đầu.',
+  facts: [['Trợ cấp', '1.500.000đ/tháng + thưởng % theo kết quả'], ['Hình thức', 'Kết hợp, văn phòng hoặc từ xa'], ['Lịch làm', 'Offline / Online, xếp theo lịch đăng ký'], ['Số lượng', '4 bạn, sinh viên năm 2 trở lên']],
+  parts: [
+    ['Chiến dịch sản phẩm', ['Đăng bài, chia sẻ nội dung chiến dịch của WorkZone trên các kênh được phân công.', 'Tìm chủ shop, doanh nghiệp bán hàng online từ danh sách có sẵn, các nhóm và cộng đồng kinh doanh.', 'Lọc theo tệp khách được giao, ghi thông tin và nhu cầu khách vào CRM.', 'Chuyển khách phù hợp cho đội Sales tư vấn.']],
+    ['Chuỗi workshop', ['Mời khách phù hợp qua điện thoại hoặc Zalo/Messenger theo kịch bản.', 'Giới thiệu nội dung workshop, trả lời câu hỏi và hướng dẫn khách đăng ký.', 'Chăm sóc các khách mời tại workshop.', 'Cập nhật CRM, báo cáo cuối ngày và góp ý để kịch bản tốt hơn.']],
+    ['Cần có', ['Là sinh viên năm 2 trở lên hoặc mới tốt nghiệp.', 'Nói rõ ràng, thoải mái khi gọi điện và nhắn tin với khách.', 'Có laptop hoặc điện thoại và internet ổn định.', 'Chủ động, đúng hẹn, có trách nhiệm với việc được giao.']],
+    ['Điểm cộng (không bắt buộc)', ['Học kinh tế, marketing, truyền thông.', 'Từng làm telesales, chăm sóc khách hàng hoặc cộng tác viên sự kiện.', 'Thích tìm hiểu AI và kinh doanh online.']],
+    ['Quyền lợi', ['Có người hướng dẫn trực tiếp, có kịch bản mẫu.', 'Dùng chatbot bán hàng, CRM và các công cụ AI trong công việc hằng ngày.', 'Được xác nhận, nhận xét thực tập và hỗ trợ số liệu để làm báo cáo.', 'Được ưu tiên xét lên nhân viên chính thức nếu làm tốt.']],
+    ['Ứng tuyển', ['Gửi CV qua Zalo 0914 225 517 hoặc email tuyendung.workzone@gmail.com.', 'Tiêu đề: [TTS SALE MARKETING] Họ tên – SĐT.', 'Ghi số giờ có thể làm mỗi tuần.']]
+  ]
+}];
+function recruitJD(area) {
+  JDS.forEach(j => {
+    const url = PUBLIC_URL + j.file;
+    area.appendChild(h('div', { class: 'card jd' },
+      h('div', { class: 'toolbar', style: 'margin:0 0 8px' }, h('h3', { style: 'margin:0' }, j.title), h('span', { class: 'sp' }),
+        btn('Sao chép link JD', async () => { try { await navigator.clipboard.writeText(url); toast('Đã sao chép: ' + url, 'ok'); } catch (e) { prompt('Sao chép link này:', url); } }),
+        h('a', { class: 'btn pri', href: url, target: '_blank', rel: 'noopener' }, 'Mở PDF')),
+      h('p', { class: 'muted', style: 'margin:0 0 12px' }, j.intro),
+      h('div', { class: 'jd-facts' }, j.facts.map(f => h('div', null, h('small', null, f[0]), h('b', null, f[1])))),
+      h('div', { class: 'jd-parts' }, j.parts.map(p => h('div', null, h('h4', null, p[0]), h('ul', null, p[1].map(x => h('li', null, x))))))));
+  });
+}
 function recTabs() {
   const open = REC.d.postStats.filter(p => (p.status || 'Đang mở') === 'Đang mở').length;
   clear(REC.tabs);
-  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)']]
+  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)'], ['jd', 'JD vị trí']]
     .forEach(([id, l]) => REC.tabs.appendChild(h('button', { class: id === REC.tab ? 'on' : '', onclick: () => recTab(id) }, l)));
 }
 
