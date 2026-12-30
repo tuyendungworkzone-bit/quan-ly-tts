@@ -2731,7 +2731,7 @@ async function pdfLines(file) {
       rows.forEach(r => {
         let cur = null, end = 0;
         // Bỏ chữ vẽ chồng 2 lần cho đậm (cùng chữ, cùng chỗ)
-        r.it.sort((a, b) => a.x - b.x).filter((i, k, a) => !a.slice(Math.max(0, k - 4), k).some(p => p.s === i.s && i.x - p.x < Math.min(i.z * 0.15, i.w * 0.5))).forEach(i => {
+        r.it.sort((a, b) => a.x - b.x).filter((i, k, a) => !a.some((p, j) => j !== k && ((p.s === i.s && j < k && i.x - p.x < Math.min(i.z * 0.15, i.w * 0.5)) || (p.s.length > i.s.length && p.s.includes(i.s) && i.x > p.x - 1 && i.x + i.w < p.x + p.w + 1)))).forEach(i => {
           const gap = i.x - end;
           if (!cur || gap > r.z * 1.8) { cur = { t: '', size: i.z, page: n, x: i.x, y: r.y }; out.push(cur); }
           else if (gap > r.z * 0.16 && !/\s$/.test(cur.t)) cur.t += ' ';
