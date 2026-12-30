@@ -605,6 +605,28 @@ a.btn{text-decoration:none}
 .jd-parts ul{margin:0;padding-left:18px}
 .jd-parts li{margin:3px 0}
 @media (max-width:600px){.rule{grid-template-columns:minmax(0,1fr)}}
+/* Ngày đặc biệt & chỗ ngồi */
+.weeknote{padding:14px 18px}
+.weeknote ul{margin:8px 0 0;padding-left:20px;line-height:1.6}
+.regday .hint.onl{color:#a61e4d;background:#ffe8ef}
+.regday .hint b{display:block;margin-bottom:2px}
+.seats{display:flex;gap:6px;flex-wrap:wrap}
+.seats span{font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px;background:#e6f7ee;color:#1b6b43}
+.seats span.low{background:#fff1dc;color:#8a4b00}
+.seats span.full{background:#fde4e4;color:#a32020}
+.pick3 button:disabled,.shiftrow button:disabled,.seg.mini button:disabled{opacity:.4;cursor:not-allowed}
+.pick3 button.on:disabled,.shiftrow button.on:disabled,.seg.mini button.on:disabled{opacity:1}
+.dayc .v .badge,.dayc .v .bd,.dayc .v>span{white-space:normal;max-width:100%}
+.seatline{display:grid;grid-template-columns:42px 1fr 34px;gap:8px;align-items:center;font-size:13px;color:var(--ink2);margin-top:6px}
+.seatline b{text-align:right;color:var(--ink)}
+.seatline.full .bar i{background:#e8890c}
+.seatline.over .bar i{background:#d63031}
+.spform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+.spform label{display:block;min-width:0}
+.spform label>span{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:4px}
+.spform input,.spform select{width:100%}
+.spform .wide{grid-column:span 2}
+@media (max-width:600px){.spform .wide{grid-column:auto}}
 </style>
 
 </head><body>
@@ -827,6 +849,7 @@ function teamOptions(all) { return [['', all || '— Chọn team —']].concat(A
 function optionsFor(key) {
   if (key === 'teams') return App.boot.teams.map(t => t.name);
   if (key === 'channels') { const c = (App.boot.channels || []).filter(x => x.active !== 'Không').map(x => x.name); return c.length ? c : (App.boot.enums.source || []); }
+  if (key === 'positions') return (App.boot.positions || []).filter(x => x.status !== 'Tạm dừng').map(x => x.name);
   return App.boot.enums[key] || [];
 }
 
@@ -1344,7 +1367,8 @@ async function pgMyWeek(main, params) {
 
 function ruleChips(r) {
   return h('div', { class: 'chips' }, [r.workStart + '–' + r.workEnd, 'Nghỉ trưa ' + r.lunchStart + '–' + r.lunchEnd,
-    'Tối thiểu ' + r.minShifts + ' buổi/tuần', '≥ ' + r.minOffline + ' buổi offline', 'Đăng ký: ' + r.deadline].map(x => h('span', { class: 'chip' }, x)));
+    'Tối thiểu ' + r.minShifts + ' buổi/tuần', r.maxOffline ? r.minOffline + '–' + r.maxOffline + ' buổi offline' : '≥ ' + r.minOffline + ' buổi offline',
+    r.seatCap ? r.seatCap + ' chỗ offline mỗi ca' : null, 'Đăng ký: ' + r.deadline].filter(Boolean).map(x => h('span', { class: 'chip' }, x)));
 }
 /* "Thứ Sáu 04/12 00:00" */
 function stampDay(s) { return s ? WDN[wdOf(s.slice(0, 10))] + ' ' + fdShort(s.slice(0, 10)) + ' ' + s.slice(11, 16) : ''; }
@@ -1356,7 +1380,7 @@ function renderWeekForm(main, d, params, onSaved) {
   const win = d.window || { open: '', close: d.deadline, state: d.deadlinePassed ? 'closed' : 'open' };
   header(main, forOther ? 'Lịch làm việc của ' + d.intern.fullName : 'Đăng ký lịch làm việc',
     'Mỗi ngày chọn Offline (tại văn phòng), Online, Kết hợp hoặc Nghỉ, rồi chọn ca. 1 ngày = 2 buổi. Lịch tuần này mở đăng ký ' + windowText(win) + '; sau đó sẽ khóa.');
-  main.appendChild(ruleChips({ workStart: S.workStart, workEnd: S.workEnd, lunchStart: S.lunchStart, lunchEnd: S.lunchEnd, minShifts: d.min.shifts, minOffline: d.min.offline,
+  main.appendChild(ruleChips({ workStart: S.workStart, workEnd: S.workEnd, lunchStart: S.lunchStart, lunchEnd: S.lunchEnd, minShifts: d.min.shifts, minOffline: d.min.offline, maxOffline: d.maxOffline, seatCap: d.seatCap,
     deadline: WDN[wdOf(win.open.slice(0, 10))] + ' → ' + WDN[wdOf(win.close.slice(0, 10))] }));
   main.appendChild(weekNav(d.weekStart, w => { params.weekStart = w; go(App.page, params); }));
 
@@ -1373,6 +1397,12 @@ function renderWeekForm(main, d, params, onSaved) {
     'Đăng ký lúc ' + fmtStamp(d.registeredAt), d.lastUpdate && d.lastUpdate !== d.registeredAt ? h('span', { class: 'small' }, '· cập nhật lần cuối ' + fmtStamp(d.lastUpdate)) : null));
   if (!d.canEdit && win.state === 'closed') main.appendChild(h('div', { class: 'alert warn' }, 'Đã khóa nên không tự sửa được. Muốn thay đổi, hãy gửi đơn "Đổi lịch", "Đổi hình thức" hoặc "Xin nghỉ". ',
     btn('Tạo đơn', () => requestForm(null, () => { }), 'sm')));
+  // Lý do lịch tuần này khác bình thường
+  const cap = d.seatCap || 0, locked = !d.isManager;
+  const spDays = d.days.filter(x => x.holiday || x.online);
+  if (spDays.length || cap) main.appendChild(h('div', { class: 'card weeknote' }, h('b', null, 'Lưu ý tuần này'), h('ul', null,
+    spDays.map(x => h('li', null, h('b', null, WDN[x.wd] + ' ' + fdShort(x.date) + ': ' + (x.holiday ? 'nghỉ (' + x.holiday + ')' : 'online ' + onlineScope(x.online)) + '. '), x.holiday ? x.holidayNote : x.online.note)),
+    cap ? h('li', null, 'Mỗi ca (sáng, chiều) tối đa ' + cap + ' bạn offline, ai đăng ký trước giữ chỗ trước.' + (d.maxOffline ? ' Tuần này mỗi bạn chọn ' + d.min.offline + '–' + d.maxOffline + ' buổi offline.' : '')) : null)));
   const cards = d.days.map(day => {
     const reg = day.reg || {};
     const isMix = reg.shift === 'Cả ngày' && reg.pmMode && reg.pmMode !== reg.mode;
@@ -1384,26 +1414,48 @@ function renderWeekForm(main, d, params, onSaved) {
     const show = day.isWorkDay || !!reg.shift;
     const c = { day, st, tIn, tOut, note, box, visible: show };
     c.fill = () => { const sg = day.suggest[st.shift]; if (sg) { tIn.value = sg.start; tOut.value = sg.end; } };
+    // Ca nào không chọn Offline được: ngày làm online, hoặc đã hết chỗ (chỗ mình đang giữ vẫn được giữ). Quản lý không bị khóa.
+    const must = day.online || {}, held = sessOf(reg.shift, reg.mode, reg.pmMode);
+    c.block = k => locked && (!!must[k] || (cap > 0 && !!day.seats && day.seats[k] >= cap && held[k] !== 'Offline'));
+    c.shiftOk = s => !(s !== 'Chiều' && c.block('am')) && !(s !== 'Sáng' && c.block('pm'));
+    c.off = locked && !!day.holiday;
+    if (c.off) st.mode = '';
+    /* Đặt lại lựa chọn theo từng ca, tự đổi ca bị khóa sang Online */
+    c.set = (am, pm) => {
+      if (am === 'Offline' && c.block('am')) am = 'Online';
+      if (pm === 'Offline' && c.block('pm')) pm = 'Online';
+      if (am && pm) { st.shift = 'Cả ngày'; if (am === pm) st.mode = am; else { st.mode = 'Mix'; st.am = am; st.pm = pm; } }
+      else { st.mode = am || pm || ''; st.shift = am ? 'Sáng' : (pm ? 'Chiều' : 'Cả ngày'); }
+      c.fill();
+    };
     c.draw = () => {
       clear(box);
-      box.className = 'regday' + (st.mode ? ' m-' + st.mode : '') + (d.canEdit ? '' : ' dis');
+      box.className = 'regday' + (st.mode ? ' m-' + st.mode : '') + (d.canEdit && !c.off ? '' : ' dis');
       box.appendChild(h('div', { class: 'dt' }, h('b', null, WDN[day.wd]), h('span', null, fdShort(day.date))));
-      if (day.holiday) box.appendChild(h('div', { class: 'hint hol' }, 'Nghỉ lễ: ' + day.holiday));
+      if (day.holiday) box.appendChild(h('div', { class: 'hint hol' }, h('b', null, 'Nghỉ: ' + day.holiday), h('div', null, day.holidayNote)));
+      if (c.off) return;
+      if (day.online) box.appendChild(h('div', { class: 'hint onl' }, h('b', null, 'Online ' + onlineScope(day.online)), h('div', null, day.online.note)));
+      if (cap && day.seats && !(must.am && must.pm)) box.appendChild(h('div', { class: 'seats' }, [['am', 'Sáng'], ['pm', 'Chiều']].filter(([k]) => !must[k]).map(([k, l]) => {
+        const left = Math.max(0, cap - day.seats[k]);
+        return h('span', { class: left ? (left <= 2 ? 'low' : '') : 'full', title: 'Số chỗ offline còn trống cho bạn' }, l + (left ? ' còn ' + left + '/' + cap + ' chỗ' : ' hết chỗ'));
+      })));
       const sp = (day.suggest['Cả ngày'].notes || []);
       if (sp.length) box.appendChild(h('div', { class: 'hint' }, '★ ' + sp.join(' · ')));
       box.appendChild(h('div', { class: 'pick3' }, [['Offline', 'Offline'], ['Online', 'Online'], ['Mix', 'Kết hợp'], ['Nghi', 'Nghỉ']].map(([k, l]) =>
-        h('button', { class: k + (st.mode === k ? ' on' : ''), disabled: !d.canEdit, title: k === 'Mix' ? 'Buổi sáng và buổi chiều khác hình thức, VD sáng Online, chiều Offline' : null,
-        onclick: () => { const was = st.mode; st.mode = st.mode === k ? '' : k; if (st.mode === 'Mix') st.shift = 'Cả ngày'; if (st.mode && st.mode !== 'Nghi' && (!was || was === 'Nghi' || st.mode === 'Mix') && (!tIn.value || st.mode === 'Mix')) c.fill(); c.draw(); updateTotals(); } }, l))));
+        h('button', { class: k + (st.mode === k ? ' on' : ''), disabled: !d.canEdit || ((k === 'Offline' || k === 'Mix') && c.block('am') && c.block('pm')), title: k === 'Mix' ? 'Buổi sáng và buổi chiều khác hình thức, VD sáng Online, chiều Offline' : null,
+        onclick: () => { const was = st.mode; st.mode = st.mode === k ? '' : k;
+          if (st.mode === 'Offline' && !c.shiftOk(st.shift)) { st.shift = ['Cả ngày', 'Sáng', 'Chiều'].find(c.shiftOk); c.fill(); }
+          if (st.mode === 'Mix') { st.shift = 'Cả ngày'; if (c.block('pm') && st.pm === 'Offline') { st.am = 'Offline'; st.pm = 'Online'; } if (c.block('am') && st.am === 'Offline') { st.am = 'Online'; st.pm = 'Offline'; } } if (st.mode && st.mode !== 'Nghi' && (!was || was === 'Nghi' || st.mode === 'Mix') && (!tIn.value || st.mode === 'Mix')) c.fill(); c.draw(); updateTotals(); } }, l))));
       if (st.mode === 'Mix') {
         const half = (lbl, key) => h('div', { class: 'halfrow' }, h('span', null, lbl), h('div', { class: 'seg mini' }, ['Offline', 'Online'].map(m =>
-          h('button', { class: (st[key] === m ? 'on ' : '') + m, disabled: !d.canEdit, onclick: () => { st[key] = m; c.draw(); updateTotals(); } }, m))));
+          h('button', { class: (st[key] === m ? 'on ' : '') + m, disabled: !d.canEdit || (m === 'Offline' && c.block(key)), onclick: () => { st[key] = m; c.draw(); updateTotals(); } }, m))));
         box.appendChild(half('Sáng', 'am')); box.appendChild(half('Chiều', 'pm'));
         tIn.disabled = tOut.disabled = !d.canEdit;
         box.appendChild(h('div', { class: 'timerow' }, 'Vào', tIn, 'Ra', tOut));
       }
       if (st.mode === 'Offline' || st.mode === 'Online') {
         box.appendChild(h('div', { class: 'shiftrow' }, ['Cả ngày', 'Sáng', 'Chiều'].map(s =>
-          h('button', { class: st.shift === s ? 'on' : '', disabled: !d.canEdit, onclick: () => { st.shift = s; c.fill(); c.draw(); updateTotals(); } }, s))));
+          h('button', { class: st.shift === s ? 'on' : '', disabled: !d.canEdit || (st.mode === 'Offline' && !c.shiftOk(s)), onclick: () => { st.shift = s; c.fill(); c.draw(); updateTotals(); } }, s))));
         tIn.disabled = tOut.disabled = !d.canEdit;
         box.appendChild(h('div', { class: 'timerow' }, 'Vào', tIn, 'Ra', tOut));
       } else if (!st.mode) box.appendChild(h('div', { class: 'small muted' }, 'Chưa chọn'));
@@ -1423,9 +1475,9 @@ function renderWeekForm(main, d, params, onSaved) {
   const totals = h('div', { class: 'chip-row', style: 'align-items:center' });
   function updateTotals() {
     let u = 0, off = 0, done = 0;
-    cards.forEach(c => { const o = c.out(); const mu = modeUnits(o.shift, o.mode, o.pmMode); u += mu.off + mu.on; off += mu.off; if (o.shift) done++; });
+    cards.forEach(c => { const o = c.out(); if (o.shift) done++; if (c.day.holiday) return; const mu = modeUnits(o.shift, o.mode, o.pmMode); u += mu.off + mu.on; off += mu.off; });
     clear(totals).appendChild(h('span', { class: 'chip-row', style: 'align-items:center' }, h('b', null, 'Tổng:'),
-      bd(u + '/' + d.min.shifts + ' buổi', u >= d.min.shifts ? 'ok' : 'warn'), bd(off + ' buổi offline (cần ' + d.min.offline + ')', off >= d.min.offline ? 'offl' : 'warn'),
+      bd(u + '/' + d.min.shifts + ' buổi', u >= d.min.shifts ? 'ok' : 'warn'), bd(off + ' buổi offline (cần ' + d.min.offline + (d.maxOffline ? ', tối đa ' + d.maxOffline : '') + ')', d.maxOffline && off > d.maxOffline ? 'bad' : (off >= d.min.offline ? 'offl' : 'warn')),
       bd((u - off) + ' buổi online', 'on'), h('span', { class: 'small muted' }, done + ' ngày đã chọn')));
   }
   drawGrid(); updateTotals();
@@ -1436,23 +1488,52 @@ function renderWeekForm(main, d, params, onSaved) {
       h('span', { class: 'note' }, 'Bấm lại lựa chọn đang chọn để bỏ chọn')),
     grid,
     h('div', { class: 'sumbar' }, totals, h('span', { style: 'flex:1' }),
-      d.canEdit ? btn('Điền nhanh T2–T6 Offline', () => { cards.forEach(c => { if (c.day.isWorkDay && !c.day.holiday) { c.st.mode = 'Offline'; c.st.shift = 'Cả ngày'; c.fill(); } }); drawGrid(); updateTotals(); }) : null,
+      d.canEdit ? btn(cap ? 'Điền nhanh T2–T6' : 'Điền nhanh T2–T6 Offline', () => {
+        // Có giới hạn chỗ: chỉ giữ đủ số buổi offline tối thiểu, còn lại điền Online
+        let left = cap ? d.min.offline : 99;
+        const pick = (c, k) => { if (left > 0 && !c.block(k) && !(c.day.online || {})[k]) { left--; return 'Offline'; } return 'Online'; };
+        cards.forEach(c => { if (c.day.isWorkDay && !c.day.holiday) c.set(pick(c, 'am'), pick(c, 'pm')); });
+        drawGrid(); updateTotals();
+      }) : null,
       d.canEdit ? abtn('Sao chép tuần trước', async () => {
         const prev = await call('getMyWeek', { weekStart: addDays(d.weekStart, -7), internId: params.internId });
         let n = 0;
-        cards.forEach((c, i) => { const pr = prev.days[i].reg; if (pr && pr.shift) { c.st.mode = pr.shift === 'Nghỉ' ? 'Nghi' : (pr.mode || 'Offline'); if (pr.shift !== 'Nghỉ') c.st.shift = pr.shift; c.fill(); c.note.value = pr.note || ''; c.visible = true; n++; } });
+        let left = locked && d.maxOffline ? d.maxOffline : 99, moved = 0;
+        cards.forEach((c, i) => {
+          const pr = prev.days[i].reg; if (!pr || !pr.shift || c.day.holiday) return;
+          if (pr.shift === 'Nghỉ') c.st.mode = 'Nghi';
+          else {
+            const s = sessOf(pr.shift, pr.mode, pr.pmMode), must = c.day.online || {};
+            ['am', 'pm'].forEach(k => { if (s[k] !== 'Offline') return; if (left > 0 && !c.block(k) && !must[k]) left--; else { s[k] = 'Online'; moved++; } });
+            c.set(s.am, s.pm);
+          }
+          c.note.value = pr.note || ''; c.visible = true; n++;
+        });
         drawGrid(); updateTotals();
-        toast(n ? 'Đã sao chép ' + n + ' ngày, nhớ bấm Lưu' : 'Tuần trước chưa có lịch');
+        toast(n ? 'Đã sao chép ' + n + ' ngày' + (moved ? ', ' + moved + ' buổi đổi sang Online theo quy định tuần này' : '') + '. Nhớ bấm Lưu' : 'Tuần trước chưa có lịch');
       }) : null,
       d.canEdit ? abtn(d.regStatus === 'Chưa đăng ký' ? 'Gửi đăng ký' : 'Lưu thay đổi', async () => {
         const days = cards.map(c => c.out());
         if (!days.some(x => x.shift)) throw new Error('Bạn chưa chọn ngày nào.');
-        const res = await call('saveWeek', { internId: params.internId || d.intern.id, weekStart: d.weekStart, days });
+        let res;
+        try { res = await call('saveWeek', { internId: params.internId || d.intern.id, weekStart: d.weekStart, days }); }
+        catch (e) { // có bạn vừa giữ chỗ trước: cập nhật lại số chỗ, giữ nguyên các ngày đang chọn
+          if (cap) try { const f = await call('getMyWeek', { weekStart: d.weekStart, internId: params.internId }); cards.forEach((c, i) => { c.day.seats = f.days[i].seats; }); drawGrid(); } catch (x) { }
+          throw e;
+        }
         toast('Đã lưu lịch tuần', 'ok');
         if (res.warnings.length) toast(res.warnings.join(' '), 'err');
         onSaved && onSaved();
       }, 'pri') : null)));
 }
+
+/* Hình thức từng ca; '' = ca đó không làm */
+function sessOf(shift, mode, pm) {
+  const m = mode || 'Offline';
+  return { am: shift === 'Cả ngày' || shift === 'Sáng' ? m : '', pm: shift === 'Cả ngày' ? (pm || m) : (shift === 'Chiều' ? m : '') };
+}
+function onlineName(o, a, z) { return o.name && o.name !== 'Làm online' ? a + o.name + (z || '') : ''; }
+function onlineScope(o) { return o.am && o.pm ? 'cả ngày' : (o.am ? 'ca sáng' : 'ca chiều'); }
 
 /* ================= QUẢN LÝ: TÌNH HÌNH ĐĂNG KÝ LỊCH ================= */
 async function pgRegs(main, params) {
@@ -1462,10 +1543,10 @@ async function pgRegs(main, params) {
   const r = d.rules, c = d.counts;
   header(main, 'Đăng ký lịch', 'Giờ làm ' + r.workStart + '–' + r.workEnd + ', nghỉ trưa ' + r.lunchStart + '–' + r.lunchEnd + '. Tối thiểu ' + r.minShifts + ' buổi/tuần, trong đó ' + r.minOffline +
     ' buổi offline tại văn phòng. TTS đăng ký lịch tuần sau từ ' + r.openDay + ' ' + r.openTime + ' đến hết ' + r.deadlineDay + ' ' + r.deadlineTime + ' (sau đó khóa).');
-  main.appendChild(ruleChips({ workStart: r.workStart, workEnd: r.workEnd, lunchStart: r.lunchStart, lunchEnd: r.lunchEnd, minShifts: r.minShifts, minOffline: r.minOffline, deadline: r.openDay + ' → ' + r.deadlineDay }));
+  main.appendChild(ruleChips({ workStart: r.workStart, workEnd: r.workEnd, lunchStart: r.lunchStart, lunchEnd: r.lunchEnd, minShifts: r.minShifts, minOffline: r.minOffline, maxOffline: r.maxOffline, seatCap: r.seatCap, deadline: r.openDay + ' → ' + r.deadlineDay }));
   const team = sel(teamOptions('Tất cả team'), params.team || '', { style: 'border-radius:999px' });
   team.onchange = () => go('regs', { weekStart: d.weekStart, team: team.value });
-  main.appendChild(weekNav(d.weekStart, w => go('regs', { weekStart: w, team: team.value }), team, btn('Xuất CSV', () => regsCsv(d))));
+  main.appendChild(weekNav(d.weekStart, w => go('regs', { weekStart: w, team: team.value }), team, isAdmin() ? btn('Ngày đặc biệt', () => go('settings', { focus: 'special' })) : null, btn('Xuất CSV', () => regsCsv(d))));
 
   const pct = c.total ? Math.round(c.registered * 100 / c.total) : 0;
   const dlTxt = WDN[wdOf(d.deadline.slice(0, 10))] + ' ' + fd(d.deadline.slice(0, 10)) + ' ' + d.deadline.slice(11);
@@ -1477,18 +1558,23 @@ async function pgRegs(main, params) {
     stat('Chưa đăng ký', c.notReg, '', c.notReg ? names : 'Tất cả đã đăng ký 🎉', '#e3edff')));
 
   main.appendChild(h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, h('h3', null, 'Số người tại văn phòng mỗi ngày'), h('span', { class: 'note' }, 'Tính trên TTS đã đăng ký')),
+    h('div', { class: 'card-h' }, h('h3', null, 'Số người tại văn phòng mỗi ngày'), h('span', { class: 'note' }, r.seatCap ? 'Tối đa ' + r.seatCap + ' bạn offline mỗi ca, tính mọi team' : 'Tính trên TTS đã đăng ký')),
     h('div', { class: 'days5' }, d.perDay.map(p => {
       const max = Math.max(1, c.total);
       return h('div', { class: 'dayc' }, h('div', { class: 't' }, WDN[wdOf(p.date)] + ' · ' + fdShort(p.date)),
-        p.holiday ? h('div', { class: 'v' }, bd('Nghỉ lễ: ' + p.holiday, 'holiday')) : h('div', { class: 'v' }, h('b', null, p.offline), 'tại văn phòng'),
-        h('div', { class: 'bar green' }, h('i', { style: 'width:' + Math.round(p.offline * 100 / max) + '%' })),
-        h('div', { class: 'meta' }, bd(p.online + ' online', 'on'), p.off ? h('span', null, p.off + ' nghỉ') : null, h('span', null, p.notReg + ' chưa ĐK')));
+        p.holiday ? h('div', { class: 'v' }, bd('Nghỉ lễ: ' + p.holiday, 'holiday')) : null,
+        p.onlineDay ? h('div', { class: 'v' }, bd('Online ' + onlineScope(p.onlineDay) + onlineName(p.onlineDay, ': '), 'on')) : null,
+        !p.holiday && !(p.onlineDay && p.onlineDay.am && p.onlineDay.pm) ? (r.seatCap
+          ? [['am', 'Sáng'], ['pm', 'Chiều']].filter(([k]) => !(p.onlineDay && p.onlineDay[k])).map(([k, l]) => h('div', { class: 'seatline' + (p[k] > r.seatCap ? ' over' : (p[k] === r.seatCap ? ' full' : '')) },
+            h('span', null, l), h('div', { class: 'bar green' }, h('i', { style: 'width:' + Math.min(100, Math.round(p[k] * 100 / r.seatCap)) + '%' })), h('b', null, p[k] + '/' + r.seatCap)))
+          : [h('div', { class: 'v' }, h('b', null, p.offline), 'tại văn phòng'), h('div', { class: 'bar green' }, h('i', { style: 'width:' + Math.round(p.offline * 100 / max) + '%' }))]) : null,
+        p.holiday ? null : h('div', { class: 'meta' }, bd(p.online + ' online', 'on'), p.off ? h('span', null, p.off + ' nghỉ') : null, h('span', null, p.notReg + ' chưa ĐK')));
     }))));
 
   const dayHdr = d.dates.map(x => WD[wdOf(x)] + ' · ' + fdShort(x));
   const cell = x => {
     if (!x) return h('span', { class: 'dash' }, '–');
+    if (x.holiday) return bd('Lễ', 'holiday');
     if (x.shift === 'Nghỉ') return bd('Nghỉ', 'off');
     return h('span', { title: (x.start ? x.start + '–' + x.end : '') + (x.note ? '\n' + x.note : '') }, modeBadge(x.mode, x.pmMode),
       x.shift !== 'Cả ngày' ? h('div', { class: 'small muted', style: 'margin-top:2px' }, x.shift) : null);
@@ -1526,7 +1612,7 @@ function regsCsv(d) {
   const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const head = ['Mã TTS', 'Họ tên', 'Team'].concat(d.dates.map(x => WD[wdOf(x)] + ' ' + fd(x)), ['Tổng buổi', 'Buổi offline', 'Đăng ký lúc', 'Trạng thái', 'Ghi chú']);
   const lines = [head].concat(d.rows.map(x => [x.intern.id, x.intern.fullName, x.intern.team].concat(
-    x.days.map(v => !v ? '' : (v.shift === 'Nghỉ' ? 'Nghỉ' : (v.pmMode ? 'Sáng ' + v.mode + ' / Chiều ' + v.pmMode : v.mode + (v.shift !== 'Cả ngày' ? ' (' + v.shift + ')' : '')))),
+    x.days.map(v => !v ? '' : (v.holiday || v.shift === 'Nghỉ' ? v.shift : (v.pmMode ? 'Sáng ' + v.mode + ' / Chiều ' + v.pmMode : v.mode + (v.shift !== 'Cả ngày' ? ' (' + v.shift + ')' : '')))),
     [x.units, x.offline, fmtStamp(x.registeredAt), x.status, x.notes])));
   const csv = '﻿' + lines.map(l => l.map(esc).join(',')).join('\r\n');
   if (window.wzSaveFile) return window.wzSaveFile('dang-ky-lich-' + d.weekStart + '.csv', csv);
@@ -2027,7 +2113,14 @@ function requestsTable(rows, onChange) {
     { label: 'Lý do', get: q => q.reason },
     { label: 'Trạng thái', get: q => [bd(q.status, REQ_CLS[q.status]), q.reviewer ? h('div', { class: 'small muted' }, q.reviewer + (q.reviewNote ? ': ' + q.reviewNote : '')) : null] },
     { label: '', get: q => q.status === 'Chờ duyệt' && q.internId !== App.boot.me.internId ? h('div', { class: 'chip-row' },
-      abtn('Duyệt', async () => { await call('decideRequest', { id: q.id, approve: true }); toast('Đã duyệt', 'ok'); onChange(); refreshCounts(); }, 'sm ok'),
+      abtn('Duyệt', async () => {
+        try { await call('decideRequest', { id: q.id, approve: true }); }
+        catch (e) {
+          if (!/^(Hết chỗ|Ngày )/.test(e.message)) throw e;
+          if (!await confirmBox(e.message + ' Bạn vẫn muốn duyệt đơn này?')) return;
+          await call('decideRequest', { id: q.id, approve: true, force: true });
+        }
+        toast('Đã duyệt', 'ok'); onChange(); refreshCounts(); }, 'sm ok'),
       btn('Từ chối', () => {
         const note = h('textarea', { rows: 3, placeholder: 'Lý do từ chối' });
         const m = modal('Từ chối đơn', note, [btn('Hủy', () => m.close()), abtn('Từ chối', async () => { await call('decideRequest', { id: q.id, approve: false, note: note.value }); m.close(); onChange(); refreshCounts(); }, 'bad')]);
@@ -2148,7 +2241,7 @@ function payRules(d, vnd, forTts) {
 /* Trang cho TTS: chỉ quy tắc tính và JD, không gọi lệnh payroll (số tiền từng bạn chỉ HR xem) */
 async function pgRules(main) {
   const S = App.boot.settings, month = App.boot.today.slice(0, 7), off = {}, wd = String(S.workDays || '').split(/[,;\s]+/).map(Number);
-  (await call('listHolidays')).forEach(x => { off[x.date] = 1; });
+  (await call('listHolidays')).forEach(x => { if (x.type !== 'Online') off[x.date] = 1; });
   let std = 0;
   for (let x = month + '-01'; x.slice(0, 7) === month; x = addDays(x, 1)) if (wd.indexOf(wdOf(x)) >= 0 && !off[x]) std++;
   clear(main);
@@ -2197,21 +2290,38 @@ function daysAgo(d) { if (!d) return ''; const n = Math.round((parseD(App.boot.t
    lưu lên máy chủ phía sau rồi đồng bộ lặng lẽ, không tải lại cả trang. */
 const REC = { d: null, tab: 'pipeline', f: {}, pending: 0 };
 function recFind(id) { return (REC.d && REC.d.candidates.find(x => x.id === id)) || null; }
-function recSetPosts(d) { App.boot.posts = d.postStats.map(p => ({ id: p.id, title: p.title, channel: p.channel, status: p.status })); }
+/* Lọc theo vị trí ứng tuyển (chính hoặc phụ), áp dụng cho mọi số liệu trong trang. '-' = chưa ghi vị trí */
+function recHas(c) { const p = REC.f.pos; return !p || (p === '-' ? !c.position && !c.position2 : c.position === p || c.position2 === p); }
+function recCands() { return REC.d.candidates.filter(recHas); }
+function recPeople() { return (REC.d.people || []).filter(recHas); }
+function posText(c) { return [c.position, c.position2].filter(Boolean).join(' / '); }
+function recSetPosts(d) { App.boot.positions = d.positions; App.boot.posts = d.postStats.map(p => ({ id: p.id, title: p.title, channel: p.channel, status: p.status, position: p.position, team: p.team })); }
 
 async function pgRecruit(main, params) {
-  const d = await call('recruitData', { from: params.from, to: params.to });
+  const d = await call('recruitData', { from: params.from, to: params.to, position: params.pos });
   REC.d = d; REC.from = d.from; REC.to = d.to; REC.tab = params.tab || 'pipeline';
-  REC.f = { q: params.q || '', ch: params.ch || '', post: params.post || '', team: params.team || '', closed: !!params.closed };
+  REC.f = { q: params.q || '', ch: params.ch || '', post: params.post || '', team: params.team || '', pos: params.pos || '', closed: !!params.closed };
   recSetPosts(d);
   clear(main);
   header(main, 'Tuyển dụng', 'Ứng viên → Hẹn PV → Đã PV → Training → Nhận việc (làm chính thức). Khi nhận việc chính thức, TTS chuyển sang trang Thực tập sinh.',
     h('div', { class: 'chip-row' }, btn('+ Thêm ứng viên', () => quickCandidate(), 'pri'), btn('+ Bài đăng', () => postForm({}, () => recSync()))));
+  REC.posBar = h('div', { class: 'toolbar' }); main.appendChild(REC.posBar);
   REC.kpi = h('div', { class: 'ov-grid two' }); REC.tabs = h('div', { class: 'tabs' }); REC.body = h('div');
   main.appendChild(REC.kpi); main.appendChild(REC.tabs); main.appendChild(REC.body);
   recBuild();
 }
 function recTab(id, filter) { REC.tab = id; if (filter) Object.assign(REC.f, filter); recBuild(); window.scrollTo(0, 0); }
+
+/* Bộ lọc vị trí ở đầu trang */
+function recPosBar() {
+  clear(REC.posBar);
+  const cs = REC.d.candidates, n = v => cs.filter(c => c.position === v || c.position2 === v).length, none = cs.filter(c => !c.position && !c.position2).length;
+  const s = sel([['', 'Tất cả vị trí (' + cs.length + ' hồ sơ)']].concat((REC.d.positions || []).map(p => [p.name, p.name + ' (' + n(p.name) + ')' + (p.status === 'Tạm dừng' ? ' · tạm dừng' : '')]),
+    none || REC.f.pos === '-' ? [['-', 'Chưa ghi vị trí (' + none + ')']] : []), REC.f.pos, { style: 'border-radius:999px' });
+  s.onchange = () => { REC.f.pos = s.value; REC.f.post = ''; recBuild(); recSync(); };
+  [h('b', null, 'Vị trí tuyển'), s, REC.f.pos ? btn('Bỏ lọc', () => { REC.f.pos = ''; recBuild(); recSync(); }, 'sm') : null,
+    h('span', { class: 'muted small' }, REC.f.pos ? 'Toàn bộ số liệu bên dưới chỉ tính vị trí này' : '')].filter(Boolean).forEach(x => REC.posBar.appendChild(x));
+}
 
 /* Dựng lại thanh công cụ của tab (chỉ khi đổi tab) */
 function recBuild() {
@@ -2226,7 +2336,7 @@ function recBuild() {
 function recDraw() {
   if (!REC.area || !document.body.contains(REC.area)) return;
   const y = window.scrollY, kb = REC.area.querySelector('.kanban'), x = kb ? kb.scrollLeft : 0;
-  recKpis(); recTabs(); clear(REC.area);
+  recPosBar(); recKpis(); recTabs(); clear(REC.area);
   if (REC.tab === 'pipeline') recBoard(REC.area);
   else if (REC.tab === 'todo') recruitTodo(REC.area);
   else if (REC.tab === 'month') recruitMonth(REC.area);
@@ -2239,8 +2349,8 @@ function recDraw() {
 /* Lấy lại dữ liệu từ máy chủ phía sau (không hiện "Đang tải") */
 async function recSync() {
   try {
-    const d = await call('recruitData', { from: REC.from, to: REC.to });
-    if (REC.pending || App.page !== 'recruit') return;
+    const pos = REC.f.pos, d = await call('recruitData', { from: REC.from, to: REC.to, position: pos });
+    if (REC.pending || App.page !== 'recruit' || pos !== REC.f.pos) return;
     REC.d = d; recSetPosts(d); recDraw();
   } catch (e) { }
 }
@@ -2268,11 +2378,11 @@ async function recSave(id, patch, job, okMsg) {
 
 function recTodoList() {
   const in7 = addDays(App.boot.today, 7);
-  return REC.d.candidates.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate <= in7 && ON_BOARD.indexOf(c.status) >= 0)
+  return recCands().filter(c => c.nextAction && c.nextActionDate && c.nextActionDate <= in7 && ON_BOARD.indexOf(c.status) >= 0)
     .sort((a, b) => a.nextActionDate < b.nextActionDate ? -1 : 1);
 }
 function recKpis() {
-  const t = App.boot.today, in7 = addDays(t, 7), cs = REC.d.candidates, cnt = s => cs.filter(c => c.status === s).length;
+  const t = App.boot.today, in7 = addDays(t, 7), cs = recCands(), cnt = s => cs.filter(c => c.status === s).length;
   const waitPV = cnt('Ứng viên'), waitRes = cnt('Đã phỏng vấn');
   const up = cs.filter(c => c.status === 'Hẹn phỏng vấn' && c.interviewDate >= t && c.interviewDate <= in7).length;
   const overdue = cs.filter(c => c.nextAction && c.nextActionDate && c.nextActionDate < t && ON_BOARD.indexOf(c.status) >= 0).length;
@@ -2280,7 +2390,7 @@ function recKpis() {
   const train = cs.filter(c => boardCol(c.status) === 'Training').length;
   clear(REC.kpi);
   [ovCard('Ứng viên', [
-      ovBig(REC.d.kpi.newApplicants7, 'ứng viên mới 7 ngày', pipe),
+      ovBig(REC.f.pos ? recPeople().filter(p => p.apply >= addDays(t, -7) && p.apply <= t).length : REC.d.kpi.newApplicants7, 'ứng viên mới 7 ngày', pipe),
       ovSeg([['Ứng viên', waitPV, 'mute', pipe], ['Hẹn PV', cnt('Hẹn phỏng vấn'), 'info', pipe], ['Đã PV', waitRes, 'violet', pipe], ['Training', train, 'ok', pipe]])], ['Quy trình', pipe]),
     ovCard('Cần xử lý', ovRows([
       ['Chờ hẹn phỏng vấn', waitPV, 'warn', pipe],
@@ -2302,7 +2412,46 @@ const JDS = [{
     ['Ứng tuyển', ['Gửi CV qua Zalo 0914 225 517 hoặc email tuyendung.workzone@gmail.com.', 'Tiêu đề: [TTS SALE MARKETING] Họ tên – SĐT.', 'Ghi số giờ có thể làm mỗi tuần.']]
   ]
 }];
+/* Danh sách vị trí tuyển */
+function recruitPositions(area) {
+  const cs = REC.d.candidates, ps = REC.d.positions || [];
+  const cnt = (v, f) => cs.filter(c => (c.position === v || c.position2 === v) && (!f || f(c))).length;
+  area.appendChild(h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, 'Vị trí tuyển'), isAdmin() ? btn('+ Thêm vị trí', () => positionForm({}), 'sm pri') : null),
+    h('p', { class: 'small muted', style: 'margin:0 0 10px' }, 'Vị trí thêm ở đây sẽ hiện trong ô chọn khi thêm ứng viên và bài đăng. Bấm dòng để xem ứng viên của vị trí đó.'),
+    table([
+      { label: 'Vị trí', get: p => [h('b', null, p.name), p.note ? h('div', { class: 'small muted' }, p.note) : null] },
+      { label: 'Team', get: p => p.team },
+      { label: 'Trạng thái', get: p => bd(p.status || 'Đang tuyển', p.status === 'Tạm dừng' ? 'warn' : 'ok') },
+      { label: 'Hồ sơ', num: true, get: p => cnt(p.name) },
+      { label: 'Đang xử lý', num: true, get: p => cnt(p.name, c => ON_BOARD.indexOf(c.status) >= 0) },
+      { label: 'JD', get: p => /^https?:\/\//.test(p.jd || '') ? h('a', { href: p.jd, target: '_blank', rel: 'noopener', onclick: e => e.stopPropagation() }, 'Mở JD') : h('span', { class: 'muted' }, 'Chưa có') },
+      { label: '', get: p => isAdmin() ? h('div', { class: 'chip-row' }, btn('Sửa', e => { e.stopPropagation(); positionForm(p); }, 'sm'),
+        p.id && !cnt(p.name) ? btn('Xóa', async e => { e.stopPropagation(); if (!await confirmBox('Xóa vị trí ' + p.name + '?')) return; try { await call('deletePosition', { id: p.id }); toast('Đã xóa', 'ok'); recSync(); } catch (x) { toast(x.message, 'err'); } }, 'sm bad') : null) : '' }
+    ], ps, { onRow: p => { REC.f.pos = p.name; recTab('pipeline'); recSync(); }, empty: 'Chưa có vị trí nào. Bấm "+ Thêm vị trí" để thêm.' })));
+}
+function positionForm(p) {
+  const f = buildForm([{ key: 'name', label: 'Tên vị trí', required: true, full: true }, { key: 'team', label: 'Team', type: 's', opt: 'teams' }, { key: 'status', label: 'Trạng thái', type: 's', opt: 'positionStatus' },
+    { key: 'jd', label: 'Link JD', full: true, hint: 'Dán link file JD (Google Drive hoặc PDF). Có thể để trống.' }, { key: 'note', label: 'Ghi chú', type: 'a' }], Object.assign({ status: 'Đang tuyển' }, p));
+  const m = modal(p.name ? 'Sửa vị trí' : 'Thêm vị trí tuyển', f.el, [btn('Hủy', () => m.close()), abtn('Lưu', async () => {
+    const v = f.get();
+    await call('savePosition', { data: Object.assign({ oldName: p.name || '' }, v) });
+    if (p.name && REC.f.pos === p.name) REC.f.pos = v.name;
+    m.close(); toast('Đã lưu vị trí', 'ok'); await recSync();
+  }, 'pri')]);
+}
+/* Chọn bài đăng → điền kênh, vị trí, team. Chọn vị trí → điền team (chỉ điền ô còn trống) */
+function linkPosition(f) {
+  const I = f.inputs, set = (k, v) => { if (I[k] && !I[k].value && v) { if (![...I[k].options].some(o => o.value === v)) I[k].appendChild(h('option', { value: v }, v)); I[k].value = v; } };
+  const pos = () => { const p = (App.boot.positions || []).find(x => x.name === I.position.value); if (p) set('team', p.team); };
+  I.position.addEventListener('change', pos);
+  if (I.postId) I.postId.addEventListener('change', () => {
+    const p = (App.boot.posts || []).find(x => x.id === I.postId.value); if (!p) return;
+    if (p.channel) I.source.value = p.channel;
+    set('position', p.position); set('team', p.team); pos();
+  });
+}
 function recruitJD(area) {
+  recruitPositions(area);
   JDS.forEach(j => {
     const url = PUBLIC_URL + j.file;
     area.appendChild(h('div', { class: 'card jd' },
@@ -2315,9 +2464,9 @@ function recruitJD(area) {
   });
 }
 function recTabs() {
-  const open = REC.d.postStats.filter(p => (p.status || 'Đang mở') === 'Đang mở').length;
+  const open = REC.d.postStats.filter(p => recHas(p) && (p.status || 'Đang mở') === 'Đang mở').length;
   clear(REC.tabs);
-  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)'], ['jd', 'JD vị trí']]
+  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)'], ['jd', 'Vị trí & JD']]
     .forEach(([id, l]) => REC.tabs.appendChild(h('button', { class: id === REC.tab ? 'on' : '', onclick: () => recTab(id) }, l)));
 }
 
@@ -2326,7 +2475,7 @@ function recToolbar() {
   const q = inp('search', F.q, { placeholder: 'Tìm tên, SĐT, email, trường…', style: 'min-width:220px;border-radius:999px' });
   const chs = [...new Set(d.candidates.map(c => c.source).concat([F.ch]).filter(Boolean))];
   const ch = sel([['', 'Tất cả kênh']].concat(chs), F.ch, { style: 'border-radius:999px' });
-  const po = sel([['', 'Tất cả bài đăng']].concat(d.postStats.map(p => [p.id, p.title])), F.post, { style: 'border-radius:999px' });
+  const po = sel([['', 'Tất cả bài đăng']].concat(d.postStats.filter(p => recHas(p) || p.id === F.post).map(p => [p.id, p.title])), F.post, { style: 'border-radius:999px' });
   const tm = sel(teamOptions('Tất cả team'), F.team, { style: 'border-radius:999px' });
   const cl = h('input', { type: 'checkbox' }); cl.checked = F.closed;
   q.addEventListener('input', () => { F.q = q.value; recDraw(); });
@@ -2338,9 +2487,9 @@ function recToolbar() {
   return h('div', { class: 'toolbar' }, q, ch, po, tm, h('label', { class: 'tickline small', style: 'font-weight:500' }, cl, 'Hiện cả Không đạt / Tạm nghỉ (', REC.closedCnt, ')'));
 }
 function recBoard(area) {
-  const F = REC.f, s = F.q.toLowerCase().trim(), all = REC.d.candidates;
+  const F = REC.f, s = F.q.toLowerCase().trim(), all = recCands();
   const list = all.filter(c => (!F.ch || c.source === F.ch) && (!F.post || c.postId === F.post) && (!F.team || c.team === F.team) &&
-    (!s || [c.fullName, c.phone, c.personalEmail, c.workEmail, c.school, c.position].join(' ').toLowerCase().indexOf(s) >= 0));
+    (!s || [c.fullName, c.phone, c.personalEmail, c.workEmail, c.school, c.position, c.position2].join(' ').toLowerCase().indexOf(s) >= 0));
   if (REC.closedCnt) REC.closedCnt.textContent = all.filter(c => c.status === 'Không đạt' || c.status === 'Tạm nghỉ').length;
   const board = h('div', { class: 'kanban' });
   BOARD_STAGES.concat(F.closed ? ['Không đạt', 'Tạm nghỉ'] : []).forEach(stage => {
@@ -2358,7 +2507,7 @@ function candCard(c) {
   const overdue = c.nextAction && c.nextActionDate && c.nextActionDate < t;
   const acts = (STAGE_ACTIONS[c.status] || []).map(([to, label, cls]) => btn(label, (e) => { e.stopPropagation(); moveStage(c, to); }, 'sm ' + cls));
   return h('div', { class: 'kcard' + (c._saving ? ' saving' : ''), onclick: () => candModal(c.id) },
-    h('div', { class: 'who' }, avatar(c.fullName), h('div', null, h('b', null, c.fullName), h('small', null, [c.position || c.team, c.school].filter(Boolean).join(' · ')))),
+    h('div', { class: 'who' }, avatar(c.fullName), h('div', null, h('b', null, c.fullName), h('small', null, [posText(c) || c.team, c.school].filter(Boolean).join(' · ')))),
     h('div', { class: 'chip-row small', style: 'margin-top:6px' }, c.source ? bd(c.source, 'info') : null, post ? bd(post.title, 'violet') : null),
     h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Ứng tuyển ' + daysAgo(c.applyDate) + (c.daysInStage > 0 ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
     c.status === 'Hẹn phỏng vấn' && c.interviewDate ? h('div', { class: 'small', style: 'margin-top:4px' }, 'PV ' + WD[wdOf(c.interviewDate)] + ' ' + fd(c.interviewDate) + (c.interviewTime ? ' ' + c.interviewTime : '') + (c.interviewer ? ' · ' + c.interviewer : '')) : null,
@@ -2416,7 +2565,7 @@ const CAND_SECTIONS = [
   ['Liên hệ & học tập', [{ key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
     { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'studyYear', label: 'Sinh viên năm', type: 's', opt: 'studyYear' },
     { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' }]],
-  ['Ứng tuyển & phỏng vấn', [{ key: 'position', label: 'Vị trí ứng tuyển' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
+  ['Ứng tuyển & phỏng vấn', [{ key: 'position', label: 'Vị trí ứng tuyển', type: 's', opt: 'positions' }, { key: 'position2', label: 'Vị trí phụ (nếu ứng tuyển thêm)', type: 's', opt: 'positions' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
     { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }, { key: 'postId', label: 'Bài đăng', type: 'post' }, { key: 'referrer', label: 'Người giới thiệu' },
     { key: 'cvUrl', label: 'File CV', type: 'cv' }, { key: 'interviewer', label: 'Người phỏng vấn' }, { key: 'interviewNote', label: 'Nhận xét phỏng vấn', type: 'a' }]],
   ['Các mốc thời gian', [{ key: 'applyDate', label: 'Ứng tuyển', type: 'd' }, { key: 'interviewDate', label: 'Phỏng vấn', type: 'd' }, { key: 'interviewTime', label: 'Giờ PV', type: 'time' },
@@ -2441,7 +2590,7 @@ function candModal(id) {
       Object.values(f.inputs).forEach(el => el.addEventListener('change', draw));
       draw(); f.el.classList.add('compact'); body.appendChild(strip);
     }
-    if (f.inputs.postId) f.inputs.postId.addEventListener('change', () => { const p = (App.boot.posts || []).find(x => x.id === f.inputs.postId.value); if (p && p.channel) f.inputs.source.value = p.channel; });
+    if (f.inputs.position) linkPosition(f);
     forms.push(f); body.appendChild(f.el);
   });
   const hist = h('div', { class: 'small muted' }, 'Đang tải lịch sử…');
@@ -2469,16 +2618,12 @@ function candModal(id) {
 function quickCandidate() {
   const f = buildForm([
     { key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
-    { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'position', label: 'Vị trí ứng tuyển' },
+    { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'position', label: 'Vị trí ứng tuyển', type: 's', opt: 'positions' }, { key: 'position2', label: 'Vị trí phụ (nếu ứng tuyển thêm)', type: 's', opt: 'positions' },
     { key: 'applyDate', label: 'Ngày ứng tuyển', type: 'd' }, { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }, { key: 'postId', label: 'Bài đăng', type: 'post' },
     { key: 'referrer', label: 'Người giới thiệu' }, { key: 'team', label: 'Team dự kiến', type: 's', opt: 'teams' }, { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' },
     { key: 'nextAction', label: 'Việc cần làm tiếp', full: true }, { key: 'nextActionDate', label: 'Hạn', type: 'd' }
-  ], { applyDate: App.boot.today, nextAction: 'Gọi điện sàng lọc, hẹn lịch PV', nextActionDate: App.boot.today });
-  // chọn bài đăng → tự điền kênh
-  f.inputs.postId.addEventListener('change', () => {
-    const p = (App.boot.posts || []).find(x => x.id === f.inputs.postId.value);
-    if (p && p.channel) f.inputs.source.value = p.channel;
-  });
+  ], { position: REC.f.pos && REC.f.pos !== '-' ? REC.f.pos : '', applyDate: App.boot.today, nextAction: 'Gọi điện sàng lọc, hẹn lịch PV', nextActionDate: App.boot.today });
+  linkPosition(f);
   const m = modal('Thêm ứng viên', h('div', null, f.el, h('p', { class: 'small muted' }, 'Sau khi lưu, bấm vào thẻ ứng viên để tải CV và bổ sung thông tin.')), [btn('Hủy', () => m.close()), abtn('Lưu ứng viên', async () => {
     const data = f.get(); data.status = 'Ứng viên';
     if (!data.fullName) throw new Error('Nhập họ và tên.');
@@ -2494,7 +2639,7 @@ function recruitTodo(area) {
   area.appendChild(table([
     { label: 'Hạn', get: c => bd(fd(c.nextActionDate), c.nextActionDate < t ? 'bad' : (c.nextActionDate === t ? 'warn' : 'info')) },
     { label: 'Việc cần làm', get: c => h('b', null, c.nextAction) },
-    { label: 'Ứng viên', get: c => who(c.fullName, [c.position, c.phone].filter(Boolean).join(' · ')) },
+    { label: 'Ứng viên', get: c => who(c.fullName, [posText(c), c.phone].filter(Boolean).join(' · ')) },
     { label: 'Bước hiện tại', get: c => stBadge(c.status) },
     { label: 'Kênh', get: c => c.source },
     { label: '', get: c => btn('Xong', (e) => { e.stopPropagation(); recSave(c.id, { nextAction: '', nextActionDate: '' }, () => call('saveIntern', { data: { id: c.id, nextAction: '', nextActionDate: '' } }), 'Đã xong: ' + c.nextAction); }, 'sm ok') }
@@ -2506,9 +2651,9 @@ function recruitTodo(area) {
 const RM_SERIES = [['apply', 'Ứng viên mới', '#257de0'], ['interview', 'Đã phỏng vấn', '#f47230'], ['hire', 'Nhận việc', '#00b894']];
 function rmLabel(m) { return m.slice(5) + '/' + m.slice(0, 4); }
 function rmShift(m, n) { const d = parseD(m + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }
-function rmList(key, m) { return REC.d.people.filter(p => p[key] && p[key].slice(0, 7) === m).sort((a, b) => a[key] < b[key] ? 1 : -1); }
+function rmList(key, m) { return recPeople().filter(p => p[key] && p[key].slice(0, 7) === m).sort((a, b) => a[key] < b[key] ? 1 : -1); }
 function recruitMonth(area) {
-  const P = REC.d.people || [], cur = App.boot.today.slice(0, 7), m = REC.m || cur, prev = rmShift(m, -1);
+  const P = recPeople(), cur = App.boot.today.slice(0, 7), m = REC.m || cur, prev = rmShift(m, -1);
   const n = (k, mm) => rmList(k, mm).length;
   const setM = v => { REC.m = v; recDraw(); };
   const showList = k => { REC.ml = k; recDraw(); const e = document.getElementById('rm-list'); if (e) e.scrollIntoView({ block: 'nearest' }); };
@@ -2558,7 +2703,7 @@ function recruitMonth(area) {
   const lk = LISTS.find(x => x[0] === REC.ml) || LISTS[0];
   area.appendChild(h('div', { class: 'card', id: 'rm-list' }, h('div', { class: 'card-h' }, h('h3', null, 'Danh sách tháng ' + rmLabel(m))),
     h('div', { class: 'tabs' }, LISTS.map(x => h('button', { class: x === lk ? 'on' : '', onclick: () => { REC.ml = x[0]; recDraw(); } }, x[1] + ' (' + n(x[0], m) + ')'))),
-    table([{ label: 'Họ tên', get: p => who(p.name, p.position || p.team) }, { label: lk[2], get: p => fd(p[lk[0]]) }, { label: 'Kênh', get: p => p.source }, { label: 'Hiện tại', get: p => stBadge(p.status) }],
+    table([{ label: 'Họ tên', get: p => who(p.name, posText(p) || p.team) }, { label: lk[2], get: p => fd(p[lk[0]]) }, { label: 'Kênh', get: p => p.source }, { label: 'Hiện tại', get: p => stBadge(p.status) }],
       rmList(lk[0], m), { onRow: p => ON_BOARD.indexOf(p.status) >= 0 && recFind(p.id) ? candModal(p.id) : internModal(p.id, () => recSync()), empty: 'Không có ai trong tháng này', maxH: '50vh' })));
 
   // 5. Bảng so sánh các tháng (tối đa 12 tháng có dữ liệu)
@@ -2575,7 +2720,7 @@ function recruitMonth(area) {
 
 function rangeBar() {
   const f = inp('date', REC.from), t = inp('date', REC.to);
-  const apply = (from, to) => go('recruit', { tab: 'channels', from, to });
+  const apply = (from, to) => go('recruit', { tab: 'channels', from, to, pos: REC.f.pos });
   f.onchange = t.onchange = () => apply(f.value, t.value);
   const preset = (n) => btn(n + ' ngày', () => apply(addDays(App.boot.today, -n), App.boot.today), 'sm');
   return h('div', { class: 'toolbar' }, 'Ứng tuyển từ', f, 'đến', t, preset(30), preset(90), preset(365));
@@ -2632,15 +2777,16 @@ function recruitPosts(main, d) {
     { label: '', get: p => h('div', { class: 'chip-row' }, p.link ? h('a', { href: p.link, target: '_blank', class: 'btn sm', onclick: e => e.stopPropagation() }, 'Mở bài') : null,
       btn('Sửa', e => { e.stopPropagation(); postForm(p, () => recSync()); }, 'sm'),
       btn('Ứng viên', e => { e.stopPropagation(); recTab('pipeline', { post: p.id, ch: '', closed: true }); }, 'sm')) }
-  ], d.postStats, { empty: 'Chưa có bài đăng nào. Bấm "+ Bài đăng" để thêm.' }));
+  ], d.postStats.filter(recHas), { empty: 'Chưa có bài đăng nào. Bấm "+ Bài đăng" để thêm.' }));
 }
 function postForm(p, onDone) {
   const f = buildForm([
-    { key: 'title', label: 'Tiêu đề bài đăng', required: true, full: true }, { key: 'position', label: 'Vị trí tuyển' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
+    { key: 'title', label: 'Tiêu đề bài đăng', required: true, full: true }, { key: 'position', label: 'Vị trí tuyển', type: 's', opt: 'positions' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
     { key: 'channel', label: 'Kênh đăng', type: 's', opt: 'channels' }, { key: 'link', label: 'Link bài đăng', full: true },
     { key: 'postedDate', label: 'Ngày đăng', type: 'd' }, { key: 'expiryDate', label: 'Hạn nhận hồ sơ', type: 'd' }, { key: 'quantity', label: 'Số lượng cần tuyển', type: 'n' },
     { key: 'status', label: 'Trạng thái', type: 's', opt: 'postStatus' }, { key: 'cost', label: 'Chi phí (đ)', type: 'n' }, { key: 'note', label: 'Ghi chú', type: 'a' }
-  ], Object.assign({ postedDate: App.boot.today, status: 'Đang mở' }, p));
+  ], Object.assign({ postedDate: App.boot.today, status: 'Đang mở', position: REC.f.pos && REC.f.pos !== '-' ? REC.f.pos : '' }, p));
+  linkPosition(f);
   const m = modal(p.id ? 'Sửa bài đăng' : 'Thêm bài đăng tuyển dụng', f.el, [btn('Hủy', () => m.close()),
     p.id && isAdmin() ? abtn('Xóa', async () => { if (await confirmBox('Xóa bài đăng này?')) { await call('deletePost', { id: p.id }); m.close(); onDone && onDone(); } }, 'bad') : null,
     abtn('Lưu', async () => { await call('savePost', { data: Object.assign({ id: p.id }, f.get()) }); m.close(); toast('Đã lưu bài đăng', 'ok'); App.boot = await call('bootstrap'); onDone && onDone(); }, 'pri')].filter(Boolean), { wide: true });
@@ -2685,12 +2831,15 @@ function pgClaude(main) {
 }
 
 /* ================= ADMIN: CÀI ĐẶT ================= */
-async function pgSettings(main) {
+async function pgSettings(main, params) {
   const hol = await call('listHolidays');
   clear(main);
   const S = App.boot.settings;
   header(main, 'Cài đặt');
   if (window.WZ_CLAUDE && window.claudeLinkCard) main.appendChild(await window.claudeLinkCard());
+  const spc = specialCard(hol);
+  main.appendChild(spc);
+  if (params && params.focus === 'special') setTimeout(() => spc.scrollIntoView({ block: 'start' }), 60);
   main.appendChild(teamsCard());
   if (App.boot.appUrl) {
     const urlBox = inp('text', App.boot.appUrl, { readonly: true, style: 'flex:1;min-width:260px;font-family:monospace;font-size:12.5px' });
@@ -2721,18 +2870,41 @@ async function pgSettings(main) {
     { key: 'reportUrl', label: 'Link trang báo cáo công việc', full: true, hint: 'TTS sẽ thấy nút mở link này ở trang Hôm nay và trên menu' },
     { key: 'publicUrl', label: 'Link gửi cho TTS (bản GitHub Pages)', full: true, hint: 'Chỉ điền khi trang đổi sang địa chỉ khác. Để trống = dùng link trang hiện tại' },
     { key: 'defaultMinShifts', label: 'Số buổi tối thiểu/tuần (mặc định)', type: 'n' },
-    { key: 'defaultMinOffline', label: 'Số buổi offline tối thiểu/tuần (mặc định)', type: 'n' },
+    { key: 'defaultMinOffline', label: 'Số buổi offline tối thiểu/tuần (mặc định)', type: 'n', hint: 'Tuần nào ít chỗ (nhiều ngày online, đông TTS) app tự giảm để ai cũng có chỗ' },
+    { key: 'officeSeats', label: 'Số chỗ offline mỗi ca', type: 'n', hint: 'Sáng và chiều tính riêng. Đủ người thì khóa nút Offline của ca đó. 0 = không giới hạn' },
     { key: 'parkingFee', label: 'Tiền gửi xe mỗi ngày (đ)', type: 'n', hint: 'Tiền gửi xe = số này × số ngày làm offline. Làm offline 1 buổi hay cả ngày đều tính 1 ngày.' },
     { key: 'monthlyAllowance', label: 'Phụ cấp thực tập mỗi tháng (đ)', type: 'n', hint: 'Phụ cấp nhận = số này × ngày đi làm thực tế ÷ ngày làm việc của tháng. Làm 1 buổi cũng tính 1 ngày.' },
     { key: 'cvFolderId', label: 'ID thư mục Drive lưu CV (trống = tự tạo)' }
   ], S);
   main.appendChild(h('div', { class: 'card' }, h('h3', null, 'Quy định làm việc'), f.el,
     h('div', { class: 'toolbar', style: 'margin:14px 0 0' }, h('span', { class: 'sp' }), abtn('Lưu cài đặt', async () => { App.boot.settings = await call('saveSettings', { data: f.get() }); toast('Đã lưu cài đặt', 'ok'); }, 'pri'))));
-  const hd = inp('date', ''), hn = inp('text', '', { placeholder: 'Tên ngày lễ' });
-  main.appendChild(h('div', { class: 'card' }, h('h3', null, 'Ngày nghỉ lễ'),
-    h('div', { class: 'toolbar' }, hd, hn, abtn('Thêm', async () => { await call('saveHoliday', { date: hd.value, name: hn.value }); reload(); }, 'pri')),
-    table([{ label: 'Ngày', get: x => h('b', null, WDL[wdOf(x.date)] + ', ' + fd(x.date)) }, { label: 'Tên', get: x => x.name },
-    { label: '', get: x => abtn('Xóa', async () => { await call('deleteHoliday', { date: x.date }); reload(); }, 'sm bad') }], hol, { empty: 'Chưa khai báo ngày lễ' })));
+}
+
+/* Cài đặt → Ngày đặc biệt: ngày công ty nghỉ, ngày cả công ty làm online */
+const SP_NOTE = { 'Nghỉ': 'Công ty sắp xếp lịch nghỉ.', 'Online': 'Công ty sắp xếp lịch làm online.' };
+function specialCard(hol) {
+  const hd = inp('date', ''), ty = sel([['Nghỉ', 'Công ty nghỉ'], ['Online', 'Làm online']], 'Nghỉ'), sc = sel(['Cả ngày', 'Sáng', 'Chiều'], 'Cả ngày'),
+    hn = inp('text', '', { placeholder: 'VD: Tết Dương lịch' }), nt = inp('text', '');
+  let old = '';
+  const fld = (l, el, cls) => h('label', { class: cls || '' }, h('span', null, l), el);
+  const scF = fld('Ca', sc);
+  const sync = () => { scF.style.display = ty.value === 'Online' ? '' : 'none'; nt.placeholder = SP_NOTE[ty.value]; };
+  ty.onchange = sync; sync();
+  const save = abtn('Lưu ngày', async () => {
+    if (!hd.value) throw new Error('Chọn ngày.');
+    const r = await call('saveHoliday', { date: hd.value, oldDate: old, type: ty.value, scope: sc.value, name: hn.value, note: nt.value });
+    toast('Đã lưu ngày ' + fd(hd.value) + (r && r.changed ? ', chuyển ' + r.changed + ' bạn đã đăng ký offline sang online' : ''), 'ok'); go('settings', { focus: 'special' });
+  }, 'pri');
+  const edit = x => { old = x.date; hd.value = x.date; ty.value = x.type === 'Online' ? 'Online' : 'Nghỉ'; sc.value = x.scope || 'Cả ngày'; hn.value = x.name || ''; nt.value = x.note || ''; sync(); card.scrollIntoView({ block: 'start' }); hn.focus(); };
+  const card = h('div', { class: 'card', id: 'special' }, h('h3', null, 'Ngày đặc biệt'),
+    h('p', { class: 'small muted', style: 'margin-top:0' }, 'Ngày công ty nghỉ hoặc cả công ty làm online. TTS thấy ngày này bị khóa kèm lý do khi đăng ký lịch. Nên khai báo trước khi mở đăng ký.'),
+    h('div', { class: 'spform' }, fld('Ngày', hd), fld('Loại', ty), scF, fld('Tên / lý do ngắn', hn), fld('Ghi chú cho TTS (trống = dùng câu mẫu)', nt, 'wide'), save),
+    table([{ label: 'Ngày', get: x => h('b', null, WDL[wdOf(x.date)] + ', ' + fd(x.date)) },
+    { label: 'Loại', get: x => x.type === 'Online' ? bd('Online ' + (x.scope === 'Sáng' || x.scope === 'Chiều' ? 'ca ' + x.scope.toLowerCase() : 'cả ngày'), 'on') : bd('Công ty nghỉ', 'holiday') },
+    { label: 'Tên', get: x => x.name }, { label: 'Ghi chú cho TTS', get: x => h('span', { class: 'small' }, x.note || SP_NOTE[x.type === 'Online' ? 'Online' : 'Nghỉ']) },
+    { label: '', get: x => h('div', { class: 'nowrap' }, btn('Sửa', () => edit(x), 'sm'), ' ', abtn('Xóa', async () => { if (!await confirmBox('Xóa ngày đặc biệt ' + fd(x.date) + ' (' + x.name + ')?')) return; await call('deleteHoliday', { date: x.date }); go('settings', { focus: 'special' }); }, 'sm bad')) }],
+      hol.slice().sort((a, b) => a.date < b.date ? 1 : -1), { empty: 'Chưa khai báo ngày nào' }));
+  return card;
 }
 
 start();
