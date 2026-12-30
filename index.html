@@ -969,6 +969,7 @@ const PAGES = [
   { id: 'myweek', label: 'Đăng ký lịch làm', icon: '🗓', who: 'intern', render: pgMyWeek },
   { id: 'myreq', label: 'Đơn từ của tôi', icon: '✉', who: 'intern', render: pgMyReq },
   { id: 'myhist', label: 'Lịch sử chấm công', icon: '📋', who: 'intern', render: pgMyHist },
+  { id: 'rules', label: 'Lương thưởng & JD', icon: '📄', who: 'intern', render: pgRules },
   { id: 'myprofile', label: 'Hồ sơ của tôi', icon: '👤', who: 'intern', render: pgMyProfile },
   // Thứ tự quản lý: Tổng quan | Nhân sự (tuyển → TTS; Team nằm trong Cài đặt) | Lịch & chấm công (đăng ký → tuần → ngày → đơn) | Tổng hợp & cài đặt
   { id: 'dash', label: 'Tổng quan', icon: '📊', who: 'mgr', grp: 'tq', render: pgDash },
@@ -1053,6 +1054,7 @@ const ICONS = {
   daily: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 1.500M9 2h6"/>',
   requests: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14.500l2 2 4-4"/>',
   report: '<path d="M4 4v16h16"/><path d="M8.500 16v-4M12.500 16V8M16.500 16v-6"/>',
+  rules: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9.500 13h6M9.500 17h6"/>',
   pay: '<rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="12" cy="12.500" r="2.500"/><path d="M6.500 12.500h.01M17.500 12.500h.01"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   claude: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8.500 10.500h7"/>',
@@ -2132,7 +2134,7 @@ async function pgPay(main, params) {
 }
 
 /* Quy tắc tính: các con số lấy từ Cài đặt và lịch tháng đang xem, đổi Cài đặt thì chữ tự đổi theo */
-function payRules(d, vnd) {
+function payRules(d, vnd, forTts) {
   const row = (name, ...kids) => h('div', { class: 'rule' }, h('b', null, name), h('div', null, kids.map(k => h('div', null, k))));
   const ex = Math.min(20, d.stdDays);
   return h('div', { class: 'card pay-rules' }, h('h3', null, 'Quy tắc tính lương thưởng'),
@@ -2141,7 +2143,19 @@ function payRules(d, vnd) {
     row('Ngày đi làm', 'Tính theo chấm công thực tế. Làm 1 buổi cũng tính 1 ngày.'),
     row('Tiền gửi xe', vnd(App.boot.settings.parkingFee) + ' cho mỗi ngày có làm offline. Ngày có cả buổi onl và off tính là ngày off.'),
     row('Thử việc', 'Nghỉ khi chưa đủ ' + d.trialDays + ' ngày đi làm thì không tính phụ cấp và tiền gửi xe.'),
-    row('Thưởng theo kết quả', 'Thưởng % theo kết quả công việc, tỷ lệ trao đổi khi phỏng vấn. Khoản này chưa cộng vào bảng trên.'));
+    row('Thưởng theo kết quả', 'Thưởng % theo kết quả công việc, tỷ lệ trao đổi khi phỏng vấn.' + (forTts ? '' : ' Khoản này chưa cộng vào bảng trên.')));
+}
+/* Trang cho TTS: chỉ quy tắc tính và JD, không gọi lệnh payroll (số tiền từng bạn chỉ HR xem) */
+async function pgRules(main) {
+  const S = App.boot.settings, month = App.boot.today.slice(0, 7), off = {}, wd = String(S.workDays || '').split(/[,;\s]+/).map(Number);
+  (await call('listHolidays')).forEach(x => { off[x.date] = 1; });
+  let std = 0;
+  for (let x = month + '-01'; x.slice(0, 7) === month; x = addDays(x, 1)) if (wd.indexOf(wdOf(x)) >= 0 && !off[x]) std++;
+  clear(main);
+  header(main, 'Lương thưởng & JD', 'Cách tính phụ cấp tháng ' + month.slice(5) + '/' + month.slice(0, 4) + ' và mô tả công việc.');
+  // trialDays: khớp TRIAL_DAYS trong Code.gs
+  main.appendChild(payRules({ full: +String(S.monthlyAllowance || '').replace(/[^\d]/g, '') || 0, stdDays: std, trialDays: 5 }, v => (+v || 0).toLocaleString('vi-VN') + 'đ', true));
+  recruitJD(main);
 }
 /* ================= ADMIN: TEAM ================= */
 function teamsCard() {
