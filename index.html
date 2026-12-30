@@ -558,6 +558,35 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid 
 @keyframes skp{50%{opacity:.5}}
 @media (max-width:560px){.skrow .c:nth-child(n+2){display:none}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.spinner{animation-duration:1.500s!important}}
+
+/* ===== TRANG TỔNG QUAN ===== */
+.todo-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.todo{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 14px;text-align:left;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0}
+.todo b{font-size:26px;font-weight:800;line-height:1.1;color:var(--ink)}
+.todo span{font-size:13px;font-weight:600;color:var(--ink2)}
+.todo.zero b{color:var(--ink3)}
+.todo.t-ok b{color:var(--ok)}
+.todo.t-bad{background:var(--bad-soft)}.todo.t-bad b{color:var(--bad)}
+.todo.t-warn{background:var(--warn-soft)}.todo.t-warn b{color:var(--warn)}
+.todo.t-info b{color:var(--info)}.todo.t-violet b{color:var(--violet)}
+.todo:hover{border-color:var(--brand)}
+.todo.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.ov-grid.dash2{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);align-items:start}
+.pp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 10px}
+.pp,.ev{display:flex;align-items:center;gap:10px;width:100%;min-width:0;border:0;background:none;border-radius:10px;padding:6px 8px;font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+.pp:hover,.ev:hover{background:var(--line2)}
+.pp-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.pp-t b{font-size:13.5px;overflow-wrap:anywhere}
+.pp-t small{font-size:12px;color:var(--ink2)}
+.pp-b{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.pp-b:empty{display:none}
+.pp-empty{font-size:13.5px;color:var(--ink2);padding:6px 8px;grid-column:1/-1}
+.pp-more{grid-column:1/-1;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--brand);cursor:pointer;padding:6px}
+.ev-d{flex:none;width:52px;text-align:center;border-radius:8px;background:var(--brand-soft);padding:4px 0;font-size:13px;font-weight:700}
+.ev.past{opacity:.6}
+@media (max-width:1100px){.todo-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.ov-grid.dash2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.todo-row{gap:8px}.todo{padding:10px}.todo b{font-size:22px}.todo span{font-size:12px;line-height:1.3}.pp-list{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 </head><body>
@@ -1696,51 +1725,65 @@ function specialForm(it, s, canManage, onDone) {
 }
 
 /* ================= QUẢN LÝ: TỔNG QUAN ================= */
+// Danh sách dài quá thì thu gọn, bấm "Xem thêm" để mở hết
+function dashList(arr, row, empty, max) {
+  const box = h('div', { class: 'pp-list' });
+  if (!arr.length) { box.appendChild(h('div', { class: 'pp-empty' }, empty)); return box; }
+  const draw = all => {
+    clear(box);
+    (all ? arr : arr.slice(0, max)).forEach(x => box.appendChild(row(x)));
+    if (!all && arr.length > max) box.appendChild(h('button', { type: 'button', class: 'pp-more', onclick: () => draw(true) }, 'Xem thêm ' + (arr.length - max)));
+  };
+  draw(false);
+  return box;
+}
+// Một hàng ô số; bấm ô nào thì danh sách người của ô đó hiện ngay bên dưới
 async function pgDash(main) {
   const d = takePrefetch('dash') || await call('dashboard');
   clear(main);
-  const k = d.kpi;
-  const todo = k.pendingReq + k.absent + k.notYet;
-  header(main, 'Tổng quan', WDL[wdOf(d.today)] + ', ' + fd(d.today) + ' · cập nhật lúc ' + d.now + (todo ? ' · ' + todo + ' việc cần xem' : ' · mọi thứ đang ổn'), h('div', { class: 'chip-row' }, copyLinkBtn(), btn('Làm mới', () => { clearReadCache(); reload(); })));
-  const toDaily = () => go('daily'), onTime = Math.max(0, k.checkedIn - k.late);
-  const nextReg = (d.notRegisteredNext || []).length;
-  const cStaff = ovCard('Nhân sự', [
-      ovBig(k.active, 'TTS đang hoạt động', () => go('interns')),
-      ovRatio('Có lịch làm hôm nay', k.scheduled, k.active, 'info', toDaily),
-      ovSeg([['Offline', k.offline, 'info', toDaily], ['Online', k.online, 'on', toDaily]])]);
-  const cToday = ovCard('Chấm công hôm nay', [
-      ovBig(k.checkedIn + ' / ' + k.scheduled, 'người đã check-in', toDaily, k.scheduled && k.checkedIn >= k.scheduled ? 'ok' : ''),
-      ovSeg([['Đúng giờ', onTime, 'ok', toDaily], ['Đi muộn', k.late, 'warn', toDaily], ['Chưa check-in', k.notYet, 'mute', toDaily],
-        ['Vắng không phép', k.absent, 'bad', toDaily], ['Nghỉ có phép', k.leave, 'violet', toDaily]])], ['Xem từng người', toDaily]);
-  const cTodo = ovCard('Cần xử lý', ovRows([
-      ['Đơn chờ duyệt', k.pendingReq, 'warn', () => go('requests')],
-      ['Vắng không phép', k.absent, 'bad', toDaily],
-      ['Chưa check-in', k.notYet, 'warn', toDaily],
-      ['Chưa báo cáo công việc', k.notReported, 'info', toDaily],
-      ['Chưa đăng ký lịch tuần sau', nextReg, wdOf(d.today) >= 5 ? 'warn' : '', () => go('regs')]], 'Không có việc tồn đọng'));
-  main.appendChild(h('div', { class: 'ov-grid dash' }, cTodo, cToday, cStaff));
+  const k = d.kpi, noReg = d.notRegisteredNext || [], small = innerWidth <= 640;
+  header(main, 'Tổng quan', WDL[wdOf(d.today)] + ', ' + fd(d.today) + ' · ' + k.active + ' TTS đang hoạt động · cập nhật lúc ' + d.now, h('div', { class: 'chip-row' }, copyLinkBtn(), btn('Làm mới', () => { clearReadCache(); reload(); })));
+
+  const person = (x, sub, badges) => h('button', { type: 'button', class: 'pp', onclick: () => internModal(x.id) }, avatar(x.name),
+    h('span', { class: 'pp-t' }, h('b', null, x.name), h('small', null, sub)), badges ? h('span', { class: 'pp-b' }, badges) : null);
+  const late = x => x.status.indexOf('muộn') >= 0 ? bd('Đi muộn', 'warn') : null;
+  const hours = x => x.checkOut ? x.checkIn + ' – ' + x.checkOut : 'Vào lúc ' + x.checkIn;
+  const views = [
+    { id: 'in', n: k.checkedIn, show: k.checkedIn + '/' + k.scheduled, label: 'Đã check-in', cls: 'ok', arr: d.working, row: x => person(x, hours(x) + ' · ' + x.mode, [late(x), x.checkOut ? repBadge(x) : null]), empty: 'Chưa có ai check-in' },
+    { id: 'notyet', n: k.notYet, label: 'Chưa check-in', cls: 'warn', arr: d.notYet, row: x => person(x, 'Vào ca ' + x.start + ' · ' + x.mode), empty: 'Không còn ai chưa check-in' },
+    { id: 'off', n: k.absent + k.leave, label: 'Vắng / nghỉ phép', cls: k.absent ? 'bad' : 'violet', arr: d.absent.concat(d.onLeave), row: x => person(x, x.team || '', bd(x.status, x.status === 'Nghỉ có phép' ? 'leave' : 'absent')), empty: 'Hôm nay không ai vắng hay nghỉ' },
+    { id: 'rep', n: k.notReported, label: 'Chưa báo cáo', cls: 'info', arr: d.notReported, row: x => person(x, x.checkOut ? 'Đã check-out ' + x.checkOut : 'Đang làm'), empty: 'Ai đã check-in đều đã báo cáo',
+      link: App.boot.settings.reportUrl ? h('a', { href: App.boot.settings.reportUrl, target: '_blank', rel: 'noopener' }, 'Mở trang báo cáo ↗') : null },
+    { id: 'reg', n: noReg.length, label: 'Chưa đăng ký tuần sau', cls: wdOf(d.today) >= 5 ? 'warn' : 'plain', arr: noReg, row: x => person(x, x.team || ''), empty: 'Tất cả đã đăng ký',
+      note: 'hạn ' + fmtStamp(d.nextDeadline), link: h('a', { onclick: () => go('regs') }, 'Xem lịch đăng ký →') },
+    { id: 'req', n: k.pendingReq, label: 'Đơn chờ duyệt', cls: 'warn', open: () => go('requests') }];
+  const listBox = h('div', { class: 'ov' });
+  const tiles = views.map(v => h('button', { type: 'button', class: 'todo ' + (v.n ? 't-' + v.cls : 'zero'), onclick: () => v.open ? v.open() : pick(v) }, h('b', null, v.show || v.n), h('span', null, v.label + (v.open ? ' →' : ''))));
+  function pick(v) {
+    tiles.forEach((t, i) => { t.classList.toggle('on', views[i] === v); if (!views[i].open) t.setAttribute('aria-pressed', views[i] === v ? 'true' : 'false'); });
+    clear(listBox);
+    listBox.appendChild(h('div', { class: 'ov-h' }, h('span', null, v.label + ' (' + v.arr.length + ')' + (v.note ? ' · ' + v.note : '')), h('span', { class: 'sp' }), v.link || h('a', { onclick: () => go('daily') }, 'Xem chi tiết →')));
+    listBox.appendChild(dashList(v.arr, v.row, v.empty, small ? 5 : 12));
+  }
+  main.appendChild(h('div', { class: 'todo-row' }, tiles));
+
   if (d.pendingSpecials) main.appendChild(h('div', { class: 'alert info' }, 'Có ' + d.pendingSpecials + ' lịch đặc biệt do TTS tự đăng ký đang chờ duyệt (xem trong hồ sơ từng TTS).'));
   if (d.noLoginEmail && d.noLoginEmail.length) main.appendChild(h('div', { class: 'alert bad' }, 'Chưa có email nên KHÔNG đăng nhập, check-in được: ', d.noLoginEmail.map(x => x.name).join(', '), '. Hãy nhập "Email cá nhân" trong hồ sơ.'));
   if (d.overdue.length) main.appendChild(h('div', { class: 'alert warn' }, 'Đã qua ngày kết thúc dự kiến nhưng vẫn đang hoạt động: ', d.overdue.map(x => x.name).join(', '), '. Hãy cập nhật trạng thái.'));
 
-  const li = (arr, f, empty) => arr.length ? h('ul', { class: 'list' }, arr.map(x => h('li', { style: 'cursor:pointer', onclick: () => internModal(x.id) }, avatar(x.name), f(x)))) : h('div', { class: 'muted small' }, empty || 'Không có');
-  const box = (title, content) => h('div', { class: 'card' }, h('h3', null, title), content);
-  main.appendChild(h('div', { class: 'grid g2' },
-    box('Chưa check-in (' + d.notYet.length + ')', li(d.notYet, x => [h('b', null, x.name), h('span', { class: 'muted small' }, x.team), h('span', { class: 'right small' }, 'vào ' + x.start, ' ', modeBadge(x.mode))], 'Mọi người đã check-in')),
-    box('Đang làm / đã check-in (' + d.working.length + ')', li(d.working, x => [h('b', null, x.name), modeBadge(x.mode), h('span', { class: 'right small' }, x.checkIn + (x.checkOut ? ' – ' + x.checkOut : '')), bd(x.status, x.status.indexOf('muộn') >= 0 ? 'warn' : 'ok'), repBadge(x)])),
-    box('Chưa báo cáo công việc hôm nay (' + d.notReported.length + ')', h('div', null,
-      App.boot.settings.reportUrl ? h('a', { href: App.boot.settings.reportUrl, target: '_blank', class: 'small' }, 'Mở trang báo cáo công việc ↗') : null,
-      li(d.notReported, x => [h('b', null, x.name), h('span', { class: 'muted small' }, x.team), h('span', { class: 'right small' }, x.checkOut ? 'đã check-out ' + x.checkOut : 'đang làm')], 'Ai đã check-in đều đã báo cáo'))),
-    box('Nghỉ / vắng hôm nay', li(d.onLeave.concat(d.absent), x => [h('b', null, x.name), bd(x.status, x.status === 'Nghỉ có phép' ? 'leave' : 'absent')])),
-    box('Chưa đăng ký lịch tuần sau (hạn ' + fmtStamp(d.nextDeadline) + ')', li(d.notRegisteredNext, x => [h('b', null, x.name), h('span', { class: 'muted small' }, x.team)], 'Tất cả đã đăng ký')),
-    box('Sự kiện 7–14 ngày tới', h('div', null,
-      d.interviews.length ? [h('div', { class: 'small muted' }, 'Phỏng vấn'), li(d.interviews, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.interviewDate))])] : null,
-      d.onboarding.length ? [h('div', { class: 'small muted' }, 'Sắp bắt đầu training'), li(d.onboarding, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.status === 'Training' ? x.trainingStart : x.onboardDate))])] : null,
-      d.trainingEnding.length ? [h('div', { class: 'small muted' }, 'Kết thúc training'), li(d.trainingEnding, x => [h('b', null, x.name), h('span', { class: 'right' }, fd(x.trainingEnd))])] : null,
-      d.endingSoon.length ? [h('div', { class: 'small muted' }, 'Sắp kết thúc thực tập / kỳ thực tập'), li(d.endingSoon, x => [h('b', null, x.name), h('span', { class: 'right small' }, x.expectedEndDate ? 'KT dự kiến ' + fd(x.expectedEndDate) : '', x.termEnd ? ' · Kỳ TT đến ' + fd(x.termEnd) : '')])] : null,
-      d.birthdays.length ? [h('div', { class: 'small muted' }, 'Sinh nhật tháng này'), li(d.birthdays, x => [h('b', null, x.name), h('span', { class: 'right' }, x.dob.slice(8, 10) + '/' + x.dob.slice(5, 7))])] : null,
-      !(d.interviews.length + d.onboarding.length + d.trainingEnding.length + d.endingSoon.length + d.birthdays.length) ? h('div', { class: 'muted small' }, 'Không có sự kiện') : null)),
-    box('Số lượng theo trạng thái', h('ul', { class: 'list' }, Object.keys(d.statusCounts).map(s => h('li', { style: 'cursor:pointer', onclick: () => go('interns', { status: s }) }, stBadge(s), h('b', { class: 'right' }, d.statusCounts[s])))))));
+  // Sự kiện sắp tới, xếp theo ngày; sinh nhật đã qua trong tháng xuống cuối
+  const ev = [], lim = addDays(d.today, 14), near = v => v && v >= d.today && v <= lim;
+  d.interviews.forEach(x => ev.push([x.interviewDate, 'Phỏng vấn', x]));
+  d.onboarding.forEach(x => ev.push([x.status === 'Training' ? x.trainingStart : x.onboardDate, x.status === 'Training' ? 'Bắt đầu training' : 'Nhận việc', x]));
+  d.trainingEnding.forEach(x => ev.push([x.trainingEnd, 'Kết thúc training', x]));
+  d.endingSoon.forEach(x => { if (near(x.expectedEndDate)) ev.push([x.expectedEndDate, 'Kết thúc thực tập (dự kiến)', x]); if (near(x.termEnd)) ev.push([x.termEnd, 'Hết kỳ thực tập của trường', x]); });
+  d.birthdays.forEach(x => ev.push([d.today.slice(0, 5) + x.dob.slice(5, 10), 'Sinh nhật', x]));
+  ev.sort((a, b) => (a[0] < d.today) - (b[0] < d.today) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const cEv = ovCard('Sắp tới', dashList(ev, e => h('button', { type: 'button', class: 'ev' + (e[0] < d.today ? ' past' : ''), onclick: () => internModal(e[2].id) },
+    h('span', { class: 'ev-d' }, fdShort(e[0])),
+    h('span', { class: 'pp-t' }, h('b', null, e[2].name), h('small', null, e[1] + (e[0] === d.today ? ' · hôm nay' : e[0] < d.today ? ' · đã qua' : '')))), 'Không có sự kiện trong 14 ngày tới', 5));
+  main.appendChild(h('div', { class: 'ov-grid dash2' }, listBox, cEv));
+  pick(k.absent ? views[2] : k.notYet ? views[1] : views[0]);
 }
 
 /* ================= QUẢN LÝ: DANH SÁCH TTS ================= */
