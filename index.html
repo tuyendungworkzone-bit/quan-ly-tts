@@ -627,6 +627,31 @@ a.btn{text-decoration:none}
 .spform input,.spform select{width:100%}
 .spform .wide{grid-column:span 2}
 @media (max-width:600px){.spform .wide{grid-column:auto}}
+/* Ô gõ có gợi ý, thả CV */
+.fld{position:relative}
+.combo-pop{position:absolute;top:100%;left:0;right:0;z-index:5;margin-top:4px;max-height:232px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(30,20,70,.18);padding:4px}
+.combo-pop[hidden]{display:none}
+.combo-opt{padding:7px 10px;border-radius:8px;font-size:14px;color:var(--ink);cursor:pointer}
+.combo-opt:hover,.combo-opt.on{background:var(--brand-soft);color:var(--brand)}
+.combo-none{padding:8px 10px;font-size:13px;color:var(--ink2)}
+.cv-drop{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2px dashed #cfc4fb;border-radius:14px;background:#faf8ff;padding:20px 16px;cursor:pointer}
+.cv-drop.has{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:4px 14px;text-align:left;padding:12px 16px}
+.cv-drop.has b{overflow-wrap:anywhere}
+.cv-drop:hover,.cv-drop.over{border-color:var(--brand2);background:var(--brand-soft)}
+.cv-state{font-size:13px;color:var(--ink2);margin:8px 2px 14px;min-height:18px}
+.fld input.auto,.fld select.auto{background:#eefaf4;border-color:#9fdcc0}
+.fld input.guess,.fld select.guess{background:#fff8e5;border-color:#f0cf7a}
+details.more{margin-top:16px}
+.cv-form{min-height:350px}
+.cv-form:not(:has(+ .cv-prev:empty)){min-height:0}
+.cv-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;background:#faf8ff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.cv-sum-sec{min-width:0;font-size:13px;overflow-wrap:anywhere}
+.cv-sum-sec.q{grid-column:1/-1}
+.cv-sum-sec ul{margin:4px 0 0;padding-left:18px}
+.cv-sum-sec li{margin:2px 0;line-height:1.45}
+.cv-over textarea{width:100%}
+@media (max-width:760px){.cv-sum{grid-template-columns:minmax(0,1fr)}}
+details.more summary{cursor:pointer;color:var(--brand);font-weight:600;margin-bottom:12px}
 </style>
 
 </head><body>
@@ -704,7 +729,7 @@ function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; 
    không phải chờ máy chủ. Mọi thao tác ghi (lưu, duyệt, check-in…) xóa cache để dữ liệu luôn mới. */
 const READ_ACTIONS = { listInterns: 1, getIntern: 1, getWeek: 1, weekRegistration: 1, daily: 1, myMonth: 1, getMyWeek: 1, listRequests: 1,
   monthReport: 1, recruitData: 1, dashboard: 1, myToday: 1, listHolidays: 1, listPendingSpecials: 1 };
-const NO_CACHE_CLEAR = { bootstrap: 1, payroll: 1, requestCode: 1, verifyCode: 1 };
+const NO_CACHE_CLEAR = { bootstrap: 1, payroll: 1, readCV: 1, cvFile: 1, requestCode: 1, verifyCode: 1 };
 const READ_TTL = 45000;
 const readCache = new Map();
 function clearReadCache() { readCache.clear(); }
@@ -867,10 +892,7 @@ function fieldInput(f, val) {
     if (val && opts && opts.indexOf(val) < 0) el.appendChild(h('option', { value: val }, val));
     el.value = val || '';
   } else if (type === 'a') { el = h('textarea', { rows: f.rows || 2 }); el.value = val || ''; }
-  else if (type === 'school') {
-    const id = 'dl-' + Math.random().toString(36).slice(2);
-    el = inp('text', val, { list: id });
-    el._extra = h('datalist', { id }, (App.boot.schools || []).map(s => h('option', { value: s })));
+  else if (type === 'school' || f.key === 'major') { el = comboInput(f.key === 'major' ? 'major' : 'school', val);
   } else {
     const t = { d: 'date', e: 'email', n: 'number', time: 'time', ro: 'text' }[type] || 'text';
     el = inp(t, val);
@@ -908,7 +930,7 @@ function cvWidget(vals, opts) {
       if (f.size > 10 * 1024 * 1024) throw new Error('File tối đa 10MB.');
       const data = await fileToB64(f);
       const r = await call('uploadCV', { id: vals.id, name: f.name, mime: f.type, data });
-      vals.cvUrl = r.url; draw(r.url); toast('Đã tải CV lên Google Drive', 'ok');
+      vals.cvUrl = r.url; draw(r.url); toast('Đã tải CV lên Google Drive', 'ok'); if (opts.onCv) opts.onCv(f);
     }, 'sm'));
   };
   draw(vals.cvUrl);
@@ -2489,7 +2511,7 @@ function recToolbar() {
 function recBoard(area) {
   const F = REC.f, s = F.q.toLowerCase().trim(), all = recCands();
   const list = all.filter(c => (!F.ch || c.source === F.ch) && (!F.post || c.postId === F.post) && (!F.team || c.team === F.team) &&
-    (!s || [c.fullName, c.phone, c.personalEmail, c.workEmail, c.school, c.position, c.position2].join(' ').toLowerCase().indexOf(s) >= 0));
+    (!s || [c.fullName, c.phone, c.personalEmail, c.workEmail, c.school, c.position, c.position2, c.cvSummary].join(' ').toLowerCase().indexOf(s) >= 0));
   if (REC.closedCnt) REC.closedCnt.textContent = all.filter(c => c.status === 'Không đạt' || c.status === 'Tạm nghỉ').length;
   const board = h('div', { class: 'kanban' });
   BOARD_STAGES.concat(F.closed ? ['Không đạt', 'Tạm nghỉ'] : []).forEach(stage => {
@@ -2564,7 +2586,7 @@ function moveStage(c, to) {
 const CAND_SECTIONS = [
   ['Liên hệ & học tập', [{ key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
     { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'studyYear', label: 'Sinh viên năm', type: 's', opt: 'studyYear' },
-    { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' }]],
+    { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' }, { key: 'gender', label: 'Giới tính', type: 's', opt: 'gender' }]],
   ['Ứng tuyển & phỏng vấn', [{ key: 'position', label: 'Vị trí ứng tuyển', type: 's', opt: 'positions' }, { key: 'position2', label: 'Vị trí phụ (nếu ứng tuyển thêm)', type: 's', opt: 'positions' }, { key: 'team', label: 'Team', type: 's', opt: 'teams' },
     { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }, { key: 'postId', label: 'Bài đăng', type: 'post' }, { key: 'referrer', label: 'Người giới thiệu' },
     { key: 'cvUrl', label: 'File CV', type: 'cv' }, { key: 'interviewer', label: 'Người phỏng vấn' }, { key: 'interviewNote', label: 'Nhận xét phỏng vấn', type: 'a' }]],
@@ -2581,9 +2603,11 @@ function candModal(id) {
   body.appendChild(h('div', { class: 'chip-row', style: 'margin-bottom:6px;align-items:center' }, stBadge(c.status),
     h('span', { class: 'muted small' }, 'Ứng tuyển ' + fd(c.applyDate) + (c.source ? ' qua ' + c.source : '') + (c.daysInStage > 0 ? ' · ở bước này ' + c.daysInStage + ' ngày' : '')),
     h('span', { class: 'sp', style: 'flex:1' }), acts));
+  const over = cvOverview(c);
+  body.appendChild(h('div', { class: 'sec-title' }, 'Tổng quan CV')); body.appendChild(over);
   CAND_SECTIONS.forEach(([title, fields, tl]) => {
     body.appendChild(h('div', { class: 'sec-title' }, title));
-    const f = buildForm(fields, c, { canUpload: true });
+    const f = buildForm(fields, c, { canUpload: true, onCv: f => over.read(f) });
     if (tl) {
       const strip = h('div', { class: 'tline' });
       const draw = () => { clear(strip); timelineSteps(Object.assign({}, c, f.get())).forEach(s => strip.appendChild(s)); };
@@ -2615,22 +2639,396 @@ function candModal(id) {
   ], { wide: true });
 }
 
+/* ---------- Ô gõ có gợi ý: trường, chuyên ngành ----------
+   Tìm không cần dấu và theo tên viết tắt (vd "ueh", "ton duc thang"). Vẫn gõ được tên ngoài danh sách. */
+const SCHOOLS = [
+  ['ĐH Kinh tế', 'UEH', 'kinh te tp ho chi minh', 'kinh te tphcm', 'university of economics ho chi minh'], ['ĐH Kinh tế Quốc dân', 'NEU', 'kinh te quoc dan'], ['ĐH Kinh tế - Luật', 'UEL', 'economics and law'], ['ĐH Kinh tế - Tài chính', 'UEF', 'economics and finance'],
+  ['ĐH Tài chính - Marketing', 'UFM', 'finance marketing', 'finance and marketing'], ['ĐH Ngân hàng', 'HUB', 'banking university'], ['ĐH Ngoại thương', 'FTU', 'foreign trade university'],
+  ['ĐH Công Thương', 'HUIT', 'HUFI', 'cong nghiep thuc pham', 'industry and trade'], ['ĐH Công nghiệp', 'IUH', 'industrial university'], ['ĐH Công Nghệ', 'HUTECH', 'dai hoc cong nghe tp', 'university of technology hutech'],
+  ['ĐH Công nghệ Kỹ thuật', 'HCMUTE', 'HCM-UTE', 'su pham ky thuat', 'technology and education', 'technology and engineering'], ['ĐH Bách Khoa', 'HCMUT', 'bach khoa'], ['ĐH Công nghệ Thông tin', 'UIT', 'information technology vnu'],
+  ['ĐH Khoa học Tự nhiên', 'HCMUS', 'khoa hoc tu nhien', 'university of science'], ['ĐH KHXH & Nhân văn', 'USSH', 'khoa hoc xa hoi va nhan van', 'khxh nv', 'social sciences and humanities'], ['ĐH Quốc tế', 'HCMIU', 'international university'],
+  ['ĐH Tôn Đức Thắng', 'TDTU', 'ton duc thang'], ['ĐH Văn Lang', 'VLU', 'van lang'], ['ĐH Hoa Sen', 'HSU', 'hoa sen'], ['ĐH FPT', 'FPTU', 'dai hoc fpt', 'fpt university'], ['ĐH Mở', 'OU', 'dai hoc mo', 'open university'],
+  ['ĐH Sài Gòn', 'SGU', 'saigon university', 'sai gon university'], ['ĐH Sư Phạm', 'HCMUE', 'dai hoc su pham', 'university of education'], ['ĐH Ngoại ngữ - Tin học', 'HUFLIT', 'ngoai ngu tin hoc', 'foreign languages information technology'],
+  ['ĐH Nguyễn Tất Thành', 'NTTU', 'nguyen tat thanh'], ['ĐH Hồng Bàng', 'HIU', 'hong bang'], ['ĐH Văn Hiến', 'VHU', 'van hien'], ['ĐH Gia Định', 'GDU', 'gia dinh university', 'dai hoc gia dinh'], ['ĐH Hùng Vương', 'hung vuong'], ['ĐH Công nghệ Sài Gòn', 'STU', 'saigon technology'],
+  ['ĐH Quốc tế Sài Gòn', 'SIU', 'saigon international'], ['ĐH Luật', 'HCMULAW', 'dai hoc luat', 'university of law'], ['ĐH Giao Thông Vận Tải', 'UTH', 'giao thong van tai', 'university of transport'], ['ĐH Kiến Trúc', 'UAH', 'dai hoc kien truc', 'university of architecture'], ['ĐH Nông Lâm', 'NLU', 'nong lam'],
+  ['ĐH Văn hóa', 'dai hoc van hoa', 'university of culture'], ['ĐH Lao động - Xã hội', 'ULSA', 'lao dong xa hoi'], ['ĐH Thủ Dầu Một', 'TDMU', 'thu dau mot'], ['ĐH Cần Thơ', 'CTU', 'can tho university', 'dai hoc can tho'], ['Học viện Hàng không', 'hoc vien hang khong', 'aviation academy'], ['Học viện Bưu chính Viễn thông', 'PTIT', 'buu chinh vien thong'],
+  ['Học viện Cán bộ', 'hoc vien can bo'], ['RMIT', 'RMIT'], ['Swinburne', 'swinburne'], ['Western Sydney (ISB)', 'western sydney'], ['Greenwich', 'greenwich'],
+  ['CĐ Kinh tế Đối ngoại', 'COFER', 'kinh te doi ngoai', 'foreign economic relations'], ['CĐ Kinh tế', 'cao dang kinh te tp', 'college of economics'], ['CĐ Công Thương', 'HITC', 'cao dang cong thuong'], ['CĐ FPT Polytechnic', 'fpt polytechnic', 'cao dang fpt'], ['CĐ Cao Thắng', 'cao thang'], ['CĐ Lý Tự Trọng', 'ly tu trong'], ['CĐ Viễn Đông', 'cao dang vien dong'], ['CĐ Bách Việt', 'bach viet']
+];
+const MAJORS = [
+  ['Marketing', 'marketing'], ['Digital Marketing', 'digital marketing', 'marketing so', 'marketing ky thuat so'], ['Marketing Thương Mại', 'marketing thuong mai', 'trade marketing'], ['Truyền thông Marketing', 'truyen thong marketing', 'marketing communications'], ['Quản trị kinh doanh', 'QTKD', 'quan tri kinh doanh', 'business administration', 'business management'],
+  ['Kinh doanh quốc tế', 'kinh doanh quoc te', 'international business'], ['Kinh doanh thương mại', 'kinh doanh thuong mai', 'commercial business'], ['Thương mại điện tử', 'TMĐT', 'thuong mai dien tu', 'e-commerce', 'ecommerce'], ['Truyền thông đa phương tiện', 'truyen thong da phuong tien', 'multimedia communication', 'multimedia'],
+  ['Quan hệ công chúng', 'quan he cong chung', 'public relations'], ['Quảng cáo', 'nganh quang cao'], ['Báo chí', 'bao chi', 'journalism'], ['Logistics & Quản lý chuỗi cung ứng', 'logistics', 'chuoi cung ung', 'supply chain'], ['Tài chính - Ngân hàng', 'tai chinh ngan hang', 'finance and banking', 'banking and finance'],
+  ['Kế toán', 'nganh ke toan', 'accounting'], ['Quản trị nhân lực', 'quan tri nhan luc', 'quan tri nhan su', 'human resource management'], ['Quản trị khách sạn', 'quan tri khach san', 'hotel management'], ['Quản trị dịch vụ du lịch & lữ hành', 'du lich va lu hanh', 'du lich lu hanh', 'tourism management'], ['Quản trị sự kiện', 'quan tri su kien', 'event management'],
+  ['Ngôn Ngữ Anh', 'ngon ngu anh', 'english language', 'english linguistics'], ['Tiếng Anh thương mại', 'tieng anh thuong mai', 'business english'], ['Ngôn ngữ Trung', 'ngon ngu trung', 'chinese language'], ['Ngôn ngữ Nhật', 'ngon ngu nhat', 'japanese language'], ['Ngôn ngữ Hàn', 'ngon ngu han', 'korean language'],
+  ['Kinh tế quốc tế', 'kinh te quoc te', 'international economics'], ['Hệ thống thông tin quản lý', 'he thong thong tin quan ly', 'management information system'], ['Công nghệ thông tin', 'CNTT', 'nganh cong nghe thong tin', 'information technology'], ['Thiết kế đồ họa', 'thiet ke do hoa', 'graphic design'], ['Xã hội học', 'xa hoi hoc', 'sociology'], ['Tâm lý học', 'tam ly hoc', 'psychology'], ['Luật kinh tế', 'luat kinh te', 'economic law']
+];
+function fold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+// Danh sách chuẩn + tên đang có trong hồ sơ, bỏ các tên chỉ khác hoa/thường hay dấu
+function comboList(kind) {
+  const base = kind === 'major' ? MAJORS : SCHOOLS, out = base.map(x => ({ v: x[0], k: x.map(fold).join(' | ') })), seen = {};
+  base.forEach(x => { seen[fold(x[0])] = 1; });
+  (kind === 'major' ? [] : App.boot.schools || []).forEach(s => { const k = fold(s); if (k && !seen[k]) { seen[k] = 1; out.push({ v: s, k }); } });
+  return out.sort((a, b) => a.v.localeCompare(b.v, 'vi'));
+}
+function comboInput(kind, val) {
+  const el = inp('text', val, { autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', placeholder: kind === 'major' ? 'Gõ hoặc chọn ngành' : 'Gõ tên hoặc viết tắt' });
+  const pop = h('div', { class: 'combo-pop', role: 'listbox' }); pop.hidden = true; el._extra = pop;
+  let list = null, idx = -1;
+  const close = () => { pop.hidden = true; idx = -1; el.setAttribute('aria-expanded', 'false'); };
+  const pick = v => { el.value = v; close(); el.dispatchEvent(new Event('input', { bubbles: true })); close(); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const open = all => {
+    list = list || comboList(kind);
+    const q = all ? '' : fold(el.value), hit = list.filter(o => !q || q.split(' ').every(w => (' ' + o.k).indexOf(' ' + w) >= 0));
+    clear(pop); idx = -1;
+    hit.forEach(o => { const b = h('div', { class: 'combo-opt', role: 'option' }, o.v); b.addEventListener('mousedown', e => { e.preventDefault(); pick(o.v); }); pop.appendChild(b); });
+    if (!hit.length) pop.appendChild(h('div', { class: 'combo-none' }, 'Chưa có trong danh sách, vẫn lưu được tên bạn gõ.'));
+    pop.hidden = false; el.setAttribute('aria-expanded', 'true');
+  };
+  el.addEventListener('focus', () => open(true));
+  el.addEventListener('click', () => { if (pop.hidden) open(true); });
+  el.addEventListener('input', e => { if (e.isTrusted !== false || document.activeElement === el) open(false); });
+  el.addEventListener('blur', close);
+  pop.addEventListener('mousedown', e => e.preventDefault());
+  pop.addEventListener('click', e => e.preventDefault());
+  el.addEventListener('keydown', e => {
+    const os = pop.querySelectorAll('.combo-opt');
+    if (e.key === 'Escape' && !pop.hidden) { e.stopPropagation(); close(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (pop.hidden) { open(true); return; } if (!os.length) return;
+      idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + os.length) % os.length;
+      os.forEach((o, i) => o.classList.toggle('on', i === idx)); os[idx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && !pop.hidden && idx >= 0) { e.preventDefault(); pick(os[idx].textContent); }
+  });
+  return el;
+}
+
+/* ---------- Đọc CV (PDF) ngay trong trình duyệt ----------
+   PDF có chữ: đọc tại chỗ, không gửi đi đâu. Ảnh, PDF scan, Word: xem ocrLines. */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfReady = null;
+function loadPdf() {
+  if (!pdfReady) pdfReady = (async () => {
+    await new Promise((res, rej) => {
+      const s = h('script', { src: PDFJS + 'pdf.min.js', integrity: 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==', crossorigin: 'anonymous' });
+      s.onload = res; s.onerror = () => rej(new Error('Không tải được bộ đọc PDF')); document.head.appendChild(s);
+    });
+    const w = await fetch(PDFJS + 'pdf.worker.min.js', { integrity: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==' });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(await w.blob());
+    return window.pdfjsLib;
+  })().catch(e => { pdfReady = null; throw e; });
+  return pdfReady;
+}
+// Trả về các đoạn chữ [{t, size, page}] theo thứ tự trên xuống; hai cột cạnh nhau được tách riêng
+async function pdfLines(file) {
+  const lib = await loadPdf(), task = lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }), doc = await task.promise, out = [];
+  try {
+    for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
+      const items = (await (await doc.getPage(n)).getTextContent()).items.filter(i => i.str && i.str.trim())
+        .map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, z: Math.hypot(i.transform[2], i.transform[3]) || 10 })).sort((a, b) => b.y - a.y);
+      const rows = [];
+      items.forEach(i => { const r = rows[rows.length - 1]; if (r && Math.abs(r.y - i.y) <= Math.min(r.z, i.z) * 0.4) { r.it.push(i); r.z = Math.max(r.z, i.z); } else rows.push({ y: i.y, z: i.z, it: [i] }); });
+      rows.forEach(r => {
+        let cur = null, end = 0;
+        r.it.sort((a, b) => a.x - b.x).forEach(i => {
+          const gap = i.x - end;
+          if (!cur || gap > r.z * 1.8) { cur = { t: '', size: i.z, page: n, x: i.x, y: r.y }; out.push(cur); }
+          else if (gap > r.z * 0.16 && !/\s$/.test(cur.t)) cur.t += ' ';
+          cur.t += i.s; cur.size = Math.max(cur.size, i.z); end = i.x + i.w; cur.w = end - cur.x;
+        });
+      });
+    }
+  } finally { task.destroy(); }
+  return out.map(l => Object.assign(l, { t: l.t.normalize('NFC').replace(/\s+/g, ' ').trim() })).filter(l => l.t);
+}
+/* CV là ảnh, PDF scan hoặc Word: nhờ Google Drive của công ty nhận chữ (máy chủ readCV) */
+function b64Bytes(s) { const bin = atob(s), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+function canvasB64(c) { return c.toDataURL('image/jpeg', 0.88).split(',')[1]; }
+async function ocrLines(file) {
+  let data, mime = file.type, name = file.name;
+  if (/\.pdf$/i.test(name)) { // dựng 2 trang đầu thành 1 ảnh
+    const lib = await loadPdf(), task = lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }), doc = await task.promise, cs = [];
+    try {
+      for (let n = 1; n <= Math.min(doc.numPages, 2); n++) {
+        const pg = await doc.getPage(n), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1500 / v0.width }), c = h('canvas', { width: Math.round(vp.width), height: Math.round(vp.height) });
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; cs.push(c);
+      }
+    } finally { task.destroy(); }
+    const all = h('canvas', { width: 1500, height: cs.reduce((a, c) => a + c.height, 0) }), g = all.getContext('2d'); let y = 0;
+    cs.forEach(c => { g.drawImage(c, 0, y); y += c.height; }); data = canvasB64(all); mime = 'image/jpeg'; name = 'cv.jpg';
+  } else if (/\.(png|jpe?g)$/i.test(name)) {
+    const b = await createImageBitmap(file), k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); data = canvasB64(c); mime = 'image/jpeg';
+  } else {
+    data = await fileToB64(file);
+    mime = /\.docx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/msword';
+  }
+  const r = await call('readCV', { name, mime, data });
+  if (r.pdf) return pdfLines(new File([b64Bytes(r.pdf)], 'cv.pdf', { type: 'application/pdf' }));
+  return String(r.text || '').normalize('NFC').split(/[\n\r\t|]+/).map(s => ({ t: s.replace(/[\s_\uFEFF]+/g, ' ').trim(), size: 10, page: 1 })).filter(l => l.t);
+}
+const VN_SURNAMES = ' nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly luu mai dinh ha truong lam doan trinh cao chau ta thai to luong tong quach kieu la tang trieu dam vuong ngoc khuu lai a bach phung ma giang tu nong thach kim danh son on diep chu uong ung nghiem quan ';
+function titleName(s) { return s.toLocaleLowerCase('vi').replace(/(^|[\s-])(\S)/g, (m, a, b) => a + b.toLocaleUpperCase('vi')); }
+function nameOf(s) {
+  s = s.replace(/^\s*(họ\s*(và|&)?\s*tên|full\s*name|name)\s*[:：-]\s*/i, '').trim();
+  if (/^(\S\s)+\S$/.test(s) && s.length > 7) return ''; // chữ giãn cách "N G U Y Ễ N" không chắc chỗ tách từ
+  if (!/^[\p{L}\s]+$/u.test(s)) return '';
+  const w = s.split(/\s+/);
+  if (w.length < 2 || w.length > 6 || !w.every(x => x[0] === x[0].toLocaleUpperCase('vi') && x.length <= 8)) return '';
+  return VN_SURNAMES.indexOf(' ' + fold(w[0]) + ' ') >= 0 ? (s === s.toLocaleUpperCase('vi') ? titleName(s) : s) : '';
+}
+const NOT_NAME = /\b(dai hoc|cao dang|truong|ky nang|kinh nghiem|hoc van|muc tieu|thuc tap|lien he|ho so|cong ty|quan|phuong|thanh pho|du an|chung chi|hoat dong|so thich|giao vien|marketing|sales?)\b/;
+function findListed(list, text, raw) {
+  let best = null; const full = ' ' + text.replace(/\bdai hoc\b/g, 'dh').replace(/\bcao dang\b/g, 'cd') + ' ';
+  list.forEach(x => { const k = fold(x[0]); if (k.split(' ').length > 3 && full.indexOf(' ' + k + ' ') >= 0 && (!best || k.length > best.n)) best = { v: x[0], n: k.length }; });
+  list.forEach(x => x.slice(1).concat(x[0]).forEach(a => {
+    const abbr = /^[A-ZĐ-]{2,8}$/.test(a), k = fold(a);
+    const i = abbr ? raw.search(new RegExp('(^|[^\\p{L}])' + a + '($|[^\\p{L}])', 'u')) : (' ' + text + ' ').indexOf(' ' + k + ' ');
+    if (i >= 0 && k.length > 1 && (!best || k.length > best.n)) best = { v: x[0], n: k.length };
+  }));
+  return best ? best.v : '';
+}
+/* Rút thông tin từ các đoạn chữ. guess = mục suy ra, cần HR xem lại */
+function parseCV(lines, fileName, today) {
+  const out = {}, guess = [], all = lines.map(l => l.t).join('\n'), F = lines.map(l => fold(l.t));
+  const em = (all.replace(/\s*@\s*/g, '@').match(/[a-z0-9][\w.+-]*@[a-z0-9-]+(\.[a-z]{2,})+/ig) || []).filter(e => !/workzone/i.test(e))[0];
+  if (em) out.personalEmail = em.toLowerCase();
+  const ph = (all.match(/(?:\+?\s*\(?\s*84\s*\)?|0)(?:[\s.\-()]*\d){9}(?!\d)/g) || []).map(s => s.replace(/\D/g, '').replace(/^840?/, '0')).filter(s => /^0[35789]\d{8}$/.test(s))[0];
+  if (ph) out.phone = ph;
+  // Tên: dòng chữ to nhất ở trang 1 bắt đầu bằng họ của người Việt; không có thì lấy từ tên file
+  const cand = lines.filter((l, i) => l.page === 1 && !NOT_NAME.test(F[i])).map(l => ({ n: nameOf(l.t), z: l.size + (/^\s*(họ|full\s*name|name)/i.test(l.t) ? 4 : 0) })).filter(c => c.n).sort((a, b) => b.z - a.z);
+  if (cand.length) out.fullName = cand[0].n;
+  else {
+    const fn = nameOf(String(fileName || '').normalize('NFC').replace(/\.[a-z]+$/i, '').replace(/([\p{Ll}])(\p{Lu})/gu, '$1 $2').split(/[_\-–|,.()\d]+/).map(s => s.replace(/\b(cv|tts|resume|thuc tap|sales?|marketing|intern)\b/ig, '').trim()).filter(nameOf)[0] || '');
+    if (fn) { out.fullName = fn; guess.push('fullName'); }
+  }
+  const g = all.match(/(?:giới\s*tính|gender|sex)\s*[:：-]?\s*(nam|nữ|male|female)/i);
+  if (g) out.gender = /^(nữ|female)$/i.test(g[1]) ? 'Nữ' : 'Nam';
+  // Trường: ưu tiên các dòng có chữ đại học / cao đẳng / university, sau đó mới tìm cả CV
+  const isSch = /\b(dai hoc|dh|cao dang|cd|hoc vien|university|college|academy|institute)\b/, si = F.findIndex(t => isSch.test(t) && t.split(' ').length > 1 && !/\b(thpt|trung hoc pho thong|high school)\b/.test(t));
+  const near = lines.filter((l, i) => F.slice(Math.max(0, i - 1), i + 2).some(t => isSch.test(t)));
+  out.school = findListed(SCHOOLS, near.map(l => fold(l.t)).join(' '), near.map(l => l.t).join('\n')) || findListed(SCHOOLS, F.join(' '), all);
+  if (!out.school && si >= 0) {
+    const m = lines[si].t.match(/((?:trường\s*)?(?:đại\s*học|cao\s*đẳng|học\s*viện)\s+[^,|()\-–:0-9]{2,50}|[^,|()\-–:0-9]{2,50}(?:university|college|academy)[^,|()\-–:0-9]{0,30})/i);
+    if (m) { out.school = m[0].replace(/^trường\s*/i, '').replace(/^đại\s*học/i, 'ĐH').replace(/^cao\s*đẳng/i, 'CĐ').replace(/\s*(tp\.?\s*hcm|tphcm|thành phố.*|tp\.?)\s*$/i, '').trim(); guess.push('school'); }
+  }
+  // Ngành: theo nhãn "Chuyên ngành / Major", không có thì tìm quanh dòng trường
+  const mi = lines.findIndex(l => /(chuyên\s*ngành|ngành(\s*học)?|major(ed)?)\b/i.test(l.t));
+  const zone = mi >= 0 ? [mi, mi + 1] : (si >= 0 ? [si - 2, si - 1, si, si + 1, si + 2, si + 3] : []);
+  const zt = zone.map(i => lines[i] ? lines[i].t : '');
+  out.major = (mi >= 0 && findListed(MAJORS, fold(zt[0]), zt[0])) || findListed(MAJORS, zt.map(fold).join(' '), zt.join('\n'));
+  if (out.major && mi < 0) guess.push('major');
+  if (!out.major && mi >= 0) {
+    const m = zt[0].match(/(?:chuyên\s*ngành|ngành(?:\s*học)?|major(?:ed)?(?:\s*in)?)\s*[:：-]?\s*([\p{L}&\s-]{4,60})/iu);
+    if (m && m[1].trim()) out.major = m[1].trim(); else if (/^[\p{L}&\s-]{4,60}$/u.test(zt[1] || '')) { out.major = zt[1]; guess.push('major'); }
+  }
+  // Năm học: ghi rõ thì lấy, không thì tính từ khoảng năm ở phần học vấn (năm học bắt đầu tháng 9)
+  const T = F.join(' '), WY = { hai: 2, ba: 3, tu: 4, bon: 4, nam: 5, second: 2, third: 3, fourth: 4 };
+  const y = T.match(/\bnam (?:thu |hoc thu )?([2-5]|hai|ba|tu|bon)\b(?! kinh nghiem| lam viec)/) || T.match(/\b(2|3|4|5)(?:nd|rd|th) year\b/) || T.match(/\b(second|third|fourth) year (?:student|undergraduate)/);
+  if (y && /\b(sinh vien|student|undergraduate|nam thu|year)\b/.test(T)) out.studyYear = 'Năm ' + (WY[y[1]] || y[1]);
+  else if (/\bsinh vien nam cuoi\b|\b(final|last) year student\b/.test(T)) { out.studyYear = 'Năm 4'; guess.push('studyYear'); }
+  else if (si >= 0) {
+    const r = lines.slice(Math.max(0, si - 2), si + 5).map(l => l.t).join(' ').match(/(20[12]\d)\s*(?:[-–—~]|đến|to)\s*(?:\d{1,2}\s*\/\s*)?(20[1-3]\d|nay|hiện tại|present|now)/i);
+    if (r) {
+      const cy = +today.slice(0, 4), mo = +today.slice(5, 7), n = cy - +r[1] + (mo >= 9 ? 1 : 0), end = +r[2] || 0;
+      if (end && (end < cy || (end === cy && mo >= 9)) && n > 3) out.studyYear = 'Đã tốt nghiệp'; else if (n >= 2 && n <= 5) out.studyYear = 'Năm ' + n;
+      if (out.studyYear) guess.push('studyYear');
+    }
+  }
+  Object.keys(out).forEach(k => { if (!out[k]) delete out[k]; });
+  return { data: out, guess };
+}
+
+/* ---------- Tổng quan CV ----------
+   Tách CV theo các mục có sẵn trong CV (không dùng AI, không tự viết thêm). Lưu dạng chữ: tên mục, rồi các dòng "- ...". */
+const CV_HEADS = [
+  ['Kinh nghiệm', /^(cac)?(kinhnghiem(lamviec|thucte|congtac|thuctap|cuatoi|banthan)?|quatrinhlamviec|(work|working|professional)?(experiences?|history)|employment(history)?|internships?|workexperiences?)$/],
+  ['Dự án', /^(cac)?(duan(canhan|thamgia|datungthamgia|tieubieu|hoctap)?|(personal|academic|key)?projects?)$/],
+  ['Hoạt động', /^(cac)?(hoatdong(ngoaikhoa|xahoi|tinhnguyen|doanhoi|thamgia|clb|cauloabo|caulacbo)?|(extracurricular|volunteer|social|other)?(activity|activities)|volunteer(ing|work)?|volunteerexperience|leadership(andactivities)?|ngoaikhoa)$/],
+  ['Kỹ năng', /^(cac)?(kynang(mem|cung|chuyenmon|khac|tinhoc|chinh|canhan|vacongcu|congcu)?|(soft|hard|technical|computer|key|core|professional)?skills?|tinhoc(vanphong)?|congcu|phanmem|tools?|ngoaingu|languages?|skillsandtools)$/],
+  ['Học vấn', /^(trinhdo)?(hocvan|quatrinhhoctap|trinhdohocvan|hoctap|educations?|educationbackground|academicbackground)$/],
+  ['Chứng chỉ & giải thưởng', /^(cac)?(chungchi(khac)?|bangcap|giaithuong|thanhtich|danhhieu|chungchivagiaithuong|danhhieuvagiaithuong|danhhieugiaithuong|certificat(e|es|ions?)|awards?|(honou?rs?(and)?)awards?|achievements?|khoahoc|courses?)$/],
+  ['Giới thiệu', /^(muctieu(nghenghiep|congviec|banthan)?|gioithieu(banthan|chung)?|vebanthan|vetoi|(career)?objectives?|careergoals?|about(me)?|summary|(personal|professional)?(profile|summary))$/],
+  ['', /^(lienhe|thongtin(lienhe|canhan|khac|them)?|contacts?(me|info|information)?|personal(info|information|details)|sothich|hobbies|interests?|(nguoi|thongtin)?(thamchieu|thamkhao)|references?|cv|curriculumvitae|resume|hosoxinviec|socials?|socialmedia)$/]
+];
+const CV_ORDER = ['Điểm nhanh', 'Học vấn', 'Kinh nghiệm', 'Dự án', 'Hoạt động', 'Kỹ năng', 'Chứng chỉ & giải thưởng', 'Giới thiệu'];
+const CV_MAX = { 'Kinh nghiệm': 12, 'Dự án': 6, 'Hoạt động': 6, 'Kỹ năng': 10, 'Học vấn': 5, 'Chứng chỉ & giải thưởng': 6, 'Giới thiệu': 3 };
+const CV_TOOLS = ['Canva', 'CapCut', 'Photoshop', 'Illustrator', 'Premiere', 'After Effects', 'Figma', 'Excel', 'Word', 'PowerPoint', 'Google Sheets', 'Meta Ads', 'Facebook Ads', 'Google Ads', 'TikTok Ads', 'Google Analytics', 'SEO', 'WordPress', 'ChatGPT', 'Python', 'SQL', 'Power BI', 'CRM'];
+function cvHead(t) {
+  const k = fold(t).replace(/^\d+ /, '').replace(/ /g, ''); if (k.length < 2 || k.length > 32) return null;
+  const x = CV_HEADS.find(a => a[1].test(k)); return x ? x[0] : null;
+}
+function cvSummary(lines) {
+  // Dòng có nhãn liền nội dung ("Kỹ năng: Canva, Excel") được tách làm 2
+  const L = [];
+  lines.forEach(l => {
+    const m = l.t.match(/^([^:：]{3,32})[:：]\s*(.*)$/), k = m ? cvHead(m[1]) : cvHead(l.t);
+    if (k === null) { L.push({ t: l.t, x: l.x || 0, y: l.y, page: l.page }); return; }
+    L.push({ head: k, x: l.x || 0, page: l.page, mid: m ? null : (l.x || 0) + (l.w || 0) / 2 }); if (m && m[2]) L.push({ t: m[2], x: l.x || 0, page: l.page });
+  });
+  // CV hai cột: mỗi cột bắt đầu ở vị trí tiêu đề mục, dòng nào thuộc cột đó thì vào mục gần nhất phía trên cùng cột
+  const hs = L.filter(l => l.head !== undefined && l.mid !== null), mids = hs.map(l => l.mid), centered = hs.length > 1 && Math.max(...mids) - Math.min(...mids) < 30; // tiêu đề canh giữa trang: CV một cột
+  const cols = []; (centered ? [] : hs).map(l => l.x).sort((a, b) => a - b).forEach(x => { if (!cols.length || x - cols[cols.length - 1] > 110) cols.push(x); });
+  const colOf = x => { let c = 0; cols.forEach((v, i) => { if (i && x >= v - 25) c = i; }); return c; };
+  const cur = {}, S = {};
+  L.forEach(l => {
+    const c = colOf(l.x);
+    if (l.head !== undefined) { cur[c] = l.head; return; }
+    const k = cur[c]; if (!k) return;
+    if (/@|https?:|www\./i.test(l.t) || /(?:\d[\s.-]?){9,}/.test(l.t) || /^\W*(ngày\s*sinh|giới\s*tính|địa\s*chỉ|date\s*of\s*birth|dob|gender|address)\b/i.test(l.t)) return;
+    const bullet = /^\s*[•●▪◦■□➢➤✓✔*·–-]\s*/.test(l.t), t = l.t.replace(/^[\s•●▪◦■□➢➤✓✔*·–-]+/, '').trim(); if (t.length < 2) return;
+    const a = S[k] = S[k] || [], p = a[a.length - 1];
+    if (p && l.y !== undefined && p.page === l.page && Math.abs(p.y - l.y) < 3) p.t += ' · ' + t; // cùng một hàng (vd tên công ty ... thời gian)
+    else if (p && !bullet && (/^[\p{Ll},;)(]/u.test(t) || /[,;&]$/.test(p.t)) && p.t.length < 220) { p.t += ' ' + t; p.y = l.y; } // dòng bị ngắt giữa câu
+    else a.push({ t, y: l.y, page: l.page });
+  });
+  const all = lines.map(l => l.t).join('\n'), quick = [];
+  const gpa = all.match(/\b(?:GPA|CPA|điểm\s*(?:trung\s*bình|tb)(?:\s*tích\s*lũy)?|ĐTB)\s*[:：-]?\s*(\d{1,2}(?:[.,]\d{1,2})?(?:\s*\/\s*\d{1,2}(?:[.,]0)?)?)/i); if (gpa) quick.push('GPA ' + gpa[1].replace(/\s/g, ''));
+  [/\bIELTS\b[^\d\n]{0,12}([4-9](?:[.,]\d)?)(?!\d)/i, /\bTOEIC\b[^\d\n]{0,25}(\d{3})(?!\d)/i, /\bTOPIK\b[^\d\n]{0,8}([1-6])(?!\d)/i, /\bHSK\b\s*-?\s*([1-6])(?!\d)/i, /\bJLPT\b[^\n]{0,4}(N[1-5])/i, /\bVSTEP\b[^\n]{0,8}([ABC][12])/i].forEach((r, i) => { const m = all.match(r); if (m) quick.push(['IELTS', 'TOEIC', 'TOPIK', 'HSK', 'JLPT', 'VSTEP'][i] + ' ' + m[1]); });
+  const tools = CV_TOOLS.filter(x => new RegExp('(^|[^\\p{L}])' + x + '($|[^\\p{L}])', x === 'Word' || x === 'Excel' ? 'u' : 'iu').test(all)); if (tools.length) quick.push('Công cụ: ' + tools.join(', '));
+  if (quick.length) S['Điểm nhanh'] = quick.map(t => ({ t }));
+  return CV_ORDER.filter(k => S[k] && S[k].length).map(k => {
+    const a = S[k], n = CV_MAX[k] || 9; return k + '\n' + a.slice(0, n).map(x => '- ' + (x.t.length > 260 ? x.t.slice(0, 257).trim() + '…' : x.t)).concat(a.length > n ? ['- … còn ' + (a.length - n) + ' dòng, xem trong CV'] : []).join('\n');
+  }).join('\n').slice(0, 5000);
+}
+function cvSummaryView(text) {
+  const box = h('div', { class: 'cv-sum' }); let ul = null, sec = null;
+  String(text || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(s => {
+    const li = s.match(/^[-•]\s*(.*)$/);
+    if (!li) { sec = h('div', { class: 'cv-sum-sec' + (s === 'Điểm nhanh' ? ' q' : '') }, h('b', null, s)); ul = h('ul'); sec.appendChild(ul); box.appendChild(sec); return; }
+    if (!ul) { ul = h('ul'); box.appendChild(h('div', { class: 'cv-sum-sec' }, ul)); }
+    ul.appendChild(h('li', null, li[1]));
+  });
+  return box;
+}
+/* Đọc chữ từ file CV bất kỳ: PDF có chữ đọc tại chỗ, còn lại nhờ Google Drive nhận chữ */
+async function readCvFile(file, onSlow) {
+  const enough = l => l.map(x => x.t).join('').length >= 40;
+  let lines = /\.pdf$/i.test(file.name) ? await pdfLines(file) : [], scan = false;
+  if (!enough(lines)) { scan = !/\.docx?$/i.test(file.name); if (onSlow) onSlow(scan); lines = await ocrLines(file); if (!enough(lines)) lines = []; }
+  return { lines, scan };
+}
+/* Khung "Tổng quan CV" trong hồ sơ ứng viên: có CV mà chưa có tổng quan thì tự đọc 1 lần khi mở */
+function cvOverview(c) {
+  const box = h('div', { class: 'cv-over' });
+  const store = async text => { await call('saveIntern', { data: { id: c.id, cvSummary: text } }); c.cvSummary = text; const r = recFind(c.id); if (r) r.cvSummary = text; };
+  const read = async file => {
+    clear(box); const st = h('div', { class: 'muted small', 'aria-live': 'polite' }, 'Đang đọc CV…'); box.appendChild(st);
+    try {
+      if (!file) {
+        const r = await call('cvFile', { id: c.id }), u8 = b64Bytes(r.data);
+        const ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'application/msword': '.doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx' }[r.mime] || '';
+        file = new File([u8], /\.(pdf|docx?|png|jpe?g)$/i.test(r.name) ? r.name : r.name + ext, { type: r.mime });
+      }
+      const r = await readCvFile(file, () => { st.textContent = 'Đang nhận chữ trong CV, mất khoảng 5–15 giây…'; }), text = cvSummary(r.lines);
+      if (!text) { draw(r.lines.length ? 'CV này không chia mục rõ nên app chưa tóm tắt được. Bạn có thể tự ghi.' : 'CV này không đọc ra chữ. Bạn có thể tự ghi.'); return; }
+      await store(text); draw();
+    } catch (e) { draw('Chưa đọc được CV: ' + e.message); }
+  };
+  const edit = () => {
+    clear(box); const ta = h('textarea', { rows: 12, 'aria-label': 'Tổng quan CV' }); ta.value = c.cvSummary || 'Kinh nghiệm\n- \nKỹ năng\n- ';
+    addKids(box, [ta, h('div', { class: 'chip-row', style: 'margin-top:8px' }, abtn('Lưu tổng quan', async () => { await store(ta.value.trim()); draw(); }, 'sm pri'), btn('Hủy', () => draw(), 'sm'))]);
+  };
+  const draw = msg => {
+    clear(box);
+    if (msg) box.appendChild(h('div', { class: 'muted small' }, msg));
+    if (c.cvSummary) box.appendChild(cvSummaryView(c.cvSummary)); else if (!c.cvUrl && !msg) box.appendChild(h('div', { class: 'muted small' }, 'Chưa có CV. Tải CV lên ở ô "File CV" bên dưới, app sẽ tự tóm tắt.'));
+    box.appendChild(h('div', { class: 'chip-row', style: 'margin-top:8px;align-items:center' }, c.cvUrl ? h('a', { class: 'small', href: c.cvUrl, target: '_blank', rel: 'noopener' }, 'Mở CV') : null, c.cvUrl ? btn(c.cvSummary ? 'Đọc lại CV' : 'Đọc CV', () => read(), 'sm') : null, btn(c.cvSummary ? 'Sửa' : 'Tự ghi', edit, 'sm')));
+  };
+  box.read = read; if (c.cvUrl && !c.cvSummary) read(); else draw();
+  return box;
+}
+
+/* Thêm ứng viên: thả 1 hoặc nhiều CV, app tự điền, HR xem lại rồi lưu từng bạn */
+const CV_FIELDS = { fullName: 'Họ tên', phone: 'SĐT', personalEmail: 'Email', gender: 'Giới tính', school: 'Trường', major: 'Chuyên ngành', studyYear: 'Năm học' };
 function quickCandidate() {
-  const f = buildForm([
-    { key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
-    { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'position', label: 'Vị trí ứng tuyển', type: 's', opt: 'positions' }, { key: 'position2', label: 'Vị trí phụ (nếu ứng tuyển thêm)', type: 's', opt: 'positions' },
-    { key: 'applyDate', label: 'Ngày ứng tuyển', type: 'd' }, { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }, { key: 'postId', label: 'Bài đăng', type: 'post' },
-    { key: 'referrer', label: 'Người giới thiệu' }, { key: 'team', label: 'Team dự kiến', type: 's', opt: 'teams' }, { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' },
-    { key: 'nextAction', label: 'Việc cần làm tiếp', full: true }, { key: 'nextActionDate', label: 'Hạn', type: 'd' }
-  ], { position: REC.f.pos && REC.f.pos !== '-' ? REC.f.pos : '', applyDate: App.boot.today, nextAction: 'Gọi điện sàng lọc, hẹn lịch PV', nextActionDate: App.boot.today });
-  linkPosition(f);
-  const m = modal('Thêm ứng viên', h('div', null, f.el, h('p', { class: 'small muted' }, 'Sau khi lưu, bấm vào thẻ ứng viên để tải CV và bổ sung thông tin.')), [btn('Hủy', () => m.close()), abtn('Lưu ứng viên', async () => {
-    const data = f.get(); data.status = 'Ứng viên';
+  const posOpts = optionsFor('positions'); let lastSrc = ''; try { lastSrc = localStorage.getItem('tts_last_source') || ''; } catch (e) { }
+  if (optionsFor('channels').indexOf(lastSrc) < 0) lastSrc = '';
+  const defaults = () => ({ position: REC.f.pos && REC.f.pos !== '-' ? REC.f.pos : (posOpts.length === 1 ? posOpts[0] : ''), source: lastSrc, applyDate: App.boot.today, nextAction: 'Gọi điện sàng lọc, hẹn lịch PV', nextActionDate: App.boot.today });
+  let queue = [], total = 0, file = null, blobUrl = '', f1, f2, sumText = '', run = 0, busy = false, known = [];
+  call('listInterns', {}).then(l => { known = l; if (f1) checkDup(); }).catch(() => { });
+  const drop = h('div', { class: 'cv-drop', role: 'button', tabindex: 0 }), state = h('div', { class: 'cv-state', 'aria-live': 'polite' }), formBox = h('div', { class: 'cv-form' }), dup = h('div'), over = h('div', { class: 'cv-prev' });
+  const foot = { skip: btn('Bỏ qua CV này', () => { if (!busy) next(); }), save: null };
+  const val = () => Object.assign({}, f1.get(), f2.get());
+  const checkDup = () => {
+    clear(dup); const v = f1.get(), e = v.personalEmail.toLowerCase(), p = v.phone.replace(/\D/g, ''), n = fold(v.fullName);
+    const hit = known.filter(i => (e && [i.personalEmail, i.workEmail].some(x => String(x || '').toLowerCase() === e)) || (p.length > 8 && String(i.phone || '').replace(/\D/g, '').slice(-9) === p.slice(-9)) || (n && fold(i.fullName) === n))[0];
+    if (hit) dup.appendChild(h('div', { class: 'alert warn' }, 'Có thể đã có hồ sơ: ' + hit.fullName + ' (' + hit.id + ', ' + hit.status + (hit.applyDate ? ', ứng tuyển ' + fd(hit.applyDate) : '') + '). Kiểm tra trước khi lưu để tránh trùng.'));
+  };
+  const drawForm = () => {
+    f1 = buildForm([
+      { key: 'fullName', label: 'Họ và tên', required: true }, { key: 'phone', label: 'Số điện thoại' }, { key: 'personalEmail', label: 'Email cá nhân', type: 'e' },
+      { key: 'school', label: 'Trường', type: 'school' }, { key: 'major', label: 'Chuyên ngành' }, { key: 'studyYear', label: 'Sinh viên năm', type: 's', opt: 'studyYear' },
+      { key: 'gender', label: 'Giới tính', type: 's', opt: 'gender' }, { key: 'position', label: 'Vị trí ứng tuyển', type: 's', opt: 'positions' }, { key: 'source', label: 'Kênh tuyển dụng', type: 's', opt: 'channels' }], defaults());
+    f2 = buildForm([
+      { key: 'applyDate', label: 'Ngày ứng tuyển', type: 'd' }, { key: 'postId', label: 'Bài đăng', type: 'post' }, { key: 'referrer', label: 'Người giới thiệu' },
+      { key: 'position2', label: 'Vị trí phụ (nếu ứng tuyển thêm)', type: 's', opt: 'positions' }, { key: 'team', label: 'Team dự kiến', type: 's', opt: 'teams' }, { key: 'inTerm', label: 'Đang trong kỳ thực tập?', type: 's', opt: 'yesNo' },
+      { key: 'nextAction', label: 'Việc cần làm tiếp' }, { key: 'nextActionDate', label: 'Hạn', type: 'd' }], defaults());
+    linkPosition({ inputs: Object.assign({}, f1.inputs, f2.inputs) });
+    ['fullName', 'phone', 'personalEmail'].forEach(k => f1.inputs[k].addEventListener('change', checkDup));
+    clear(formBox); clear(dup); addKids(formBox, [f1.el, h('details', { class: 'more' }, h('summary', null, 'Thông tin thêm (ngày ứng tuyển, bài đăng, team, việc cần làm)'), f2.el)]);
+  };
+  const drawDrop = () => {
+    clear(drop); drop.classList.toggle('has', !!file);
+    addKids(drop, file ? [h('b', null, (total > 1 ? 'CV ' + (total - queue.length) + '/' + total + ': ' : '') + file.name), h('a', { href: blobUrl, target: '_blank', rel: 'noopener', onclick: e => e.stopPropagation() }, 'Mở xem'), h('span', { class: 'muted small' }, total > 1 ? 'Bấm hoặc thả để thêm CV vào hàng chờ' : 'Bấm để chọn CV khác')]
+      : [h('b', null, 'Thả CV vào đây hoặc bấm để chọn'), h('span', { class: 'muted small' }, 'Chọn được nhiều CV cùng lúc. App tự đọc và điền từ PDF, ảnh và Word.')]);
+    foot.skip.style.display = file && total > 1 ? '' : 'none';
+  };
+  const next = async () => {
+    const id = ++run; file = queue.shift() || null;
+    if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = file ? URL.createObjectURL(file) : '';
+    sumText = ''; clear(over); clear(state); drawForm(); drawDrop();
+    if (!file) { if (total > 1) m.close(); return; }
+    state.textContent = 'Đang đọc CV…';
+    try {
+      const cv = file, { lines, scan } = await readCvFile(cv, img => { if (id === run) state.textContent = (img ? 'Đang nhận chữ trong ảnh' : 'Đang đọc file Word') + ', mất khoảng 5–15 giây…'; }); if (id !== run) return;
+      if (!lines.length) { state.textContent = 'CV này không đọc ra chữ, bạn điền tay giúp. File vẫn được lưu vào hồ sơ.'; return; }
+      sumText = cvSummary(lines); clear(over); if (sumText) addKids(over, [h('div', { class: 'sec-title' }, 'Tổng quan CV'), cvSummaryView(sumText)]);
+      const r = parseCV(lines, cv.name, App.boot.today), keys = Object.keys(CV_FIELDS), got = [];
+      keys.forEach(k => {
+        const el = f1.inputs[k]; if (!r.data[k] || el.value) return;
+        el.value = r.data[k]; if (!el.value) return; got.push(k);
+        const mark = scan || r.guess.indexOf(k) >= 0 ? 'guess' : 'auto'; el.classList.add(mark);
+        ['input', 'change'].forEach(ev => el.addEventListener(ev, () => el.classList.remove(mark), { once: true }));
+      });
+      const miss = keys.filter(k => !f1.inputs[k].value).map(k => CV_FIELDS[k]), gs = got.filter(k => r.guess.indexOf(k) >= 0).map(k => CV_FIELDS[k]);
+      state.textContent = 'Đã điền ' + got.length + '/' + keys.length + ' mục.' + (scan ? ' Đọc từ ảnh nên có thể sai chữ hoặc số, bạn so lại với CV.' : gs.length ? ' App suy đoán, cần xem kỹ (ô màu vàng): ' + gs.join(', ') + '.' : '') + (miss.length ? ' CV không ghi rõ: ' + miss.join(', ') + '.' : '');
+      checkDup();
+    } catch (e) { if (id === run) state.textContent = 'Không đọc được CV này, bạn điền tay giúp. File vẫn được lưu vào hồ sơ.'; }
+  };
+  const take = list => {
+    if (busy) return;
+    const ok = [...list].filter(x => /\.(pdf|docx?|png|jpe?g)$/i.test(x.name)), big = ok.filter(x => x.size > 10 * 1024 * 1024);
+    if (big.length) toast('File quá 10MB, bỏ qua: ' + big.map(x => x.name).join(', '), 'err'); else if (ok.length < list.length) toast('Chỉ nhận PDF, Word và ảnh', 'err');
+    const add = ok.filter(x => big.indexOf(x) < 0); if (!add.length) return;
+    if (file && total > 1) { queue = queue.concat(add); total += add.length; drawDrop(); return; } // đang làm dở nhiều CV: nối thêm vào hàng chờ
+    queue = add; total = add.length; next();
+  };
+  const choose = () => { const i = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.png,.jpg,.jpeg', multiple: true }); i.onchange = () => take(i.files); i.click(); };
+  drop.addEventListener('click', choose);
+  drop.addEventListener('keydown', e => { if (e.target === drop && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(); } });
+  foot.save = abtn('Lưu ứng viên', async () => {
+    const data = val(), cv = file; data.status = 'Ứng viên'; if (sumText) data.cvSummary = sumText;
     if (!data.fullName) throw new Error('Nhập họ và tên.');
-    const r = await call('saveIntern', { data });
-    m.close(); toast('Đã thêm ' + r.fullName, 'ok');
-    if (REC.d && App.page === 'recruit') { REC.d.candidates.push(Object.assign(r, { daysInStage: 0 })); recDraw(); recSync(); }
-  }, 'pri')], { wide: true });
+    busy = true;
+    try {
+      const r = await call('saveIntern', { data });
+      lastSrc = data.source; try { localStorage.setItem('tts_last_source', lastSrc); } catch (e) { }
+      if (cv) {
+        foot.save.textContent = 'Đang tải CV lên…';
+        try { r.cvUrl = (await call('uploadCV', { id: r.id, name: cv.name, mime: cv.type, data: await fileToB64(cv) })).url; }
+        catch (e) { toast('Đã thêm ' + r.fullName + ' nhưng chưa lưu được file CV: ' + e.message + '. Mở thẻ ứng viên để tải lại.', 'err'); }
+      }
+      known.push(r); toast('Đã thêm ' + r.fullName, 'ok');
+      if (REC.d && App.page === 'recruit') { REC.d.candidates.push(Object.assign(r, { daysInStage: 0 })); recDraw(); recSync(); }
+    } finally { busy = false; }
+    if (queue.length) next(); else m.close();
+  }, 'pri');
+  drawForm(); drawDrop();
+  const m = modal('Thêm ứng viên', h('div', null, drop, state, dup, formBox, over), [btn('Đóng', () => m.close()), foot.skip, foot.save], { wide: true });
+  ['dragenter', 'dragover'].forEach(ev => m.box.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => m.box.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  m.box.addEventListener('drop', e => take(e.dataTransfer.files));
 }
 
 function recruitTodo(area) {
