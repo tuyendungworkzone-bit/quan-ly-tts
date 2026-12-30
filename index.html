@@ -302,6 +302,8 @@ body{background:var(--bg)}
 .nav button{color:#3f3b58}
 .nav button.on{background:var(--brand2);color:#fff;box-shadow:0 2px 6px rgba(76,47,196,.35)}
 .nav .navlink{color:var(--bad)}
+@media (min-width:761px){.nav{flex-wrap:wrap;border-radius:24px}}
+@media (min-width:761px) and (max-width:1520px){.nav button,.nav .navlink{padding:8px 11px}}
 .head h1{color:var(--ink)}
 .card{border-color:var(--line);box-shadow:0 1px 2px rgba(30,20,80,.05),0 6px 18px rgba(30,20,80,.06)}
 .card h3,.card-h h3{color:var(--ink);font-weight:800}
@@ -812,6 +814,7 @@ const PAGES = [
   { id: 'daily', label: 'Chấm công theo ngày', icon: '⏱', who: 'mgr', grp: 'cc', render: pgDaily },
   { id: 'requests', label: 'Duyệt đơn', icon: '✅', who: 'mgr', grp: 'cc', render: pgRequests, count: 'req' },
   { id: 'report', label: 'Tổng hợp tháng', icon: '📈', who: 'mgr', grp: 'ht', render: pgReport },
+  { id: 'pay', label: 'Lương thưởng', icon: '💰', who: 'admin', grp: 'ht', render: pgPay },
   { id: 'settings', label: 'Cài đặt', icon: '⚙', who: 'admin', grp: 'ht', render: pgSettings }
 ];
 function allowed(p) {
@@ -1792,6 +1795,33 @@ async function pgReport(main, params) {
   }));
 }
 
+/* ================= ADMIN: LƯƠNG THƯỞNG ================= */
+async function pgPay(main, params) {
+  const month = params.month || App.boot.today.slice(0, 7);
+  const d = await call('payroll', { month, team: params.team || '' });
+  clear(main);
+  const vnd = v => (+v || 0).toLocaleString('vi-VN') + 'đ';
+  const sum = k => d.rows.reduce((s, r) => s + (+r[k] || 0), 0);
+  header(main, 'Lương thưởng tháng ' + month.slice(5) + '/' + month.slice(0, 4), month === App.boot.today.slice(0, 7) ? 'Tháng chưa kết thúc, số liệu tính đến hôm nay.' : null);
+  const team = sel(teamOptions('Tất cả team'), params.team || ''); team.onchange = () => go('pay', { month, team: team.value });
+  main.appendChild(h('div', { class: 'toolbar' }, monthPicker(month, m => go('pay', { month: m, team: team.value })), team));
+  main.appendChild(h('div', { class: 'ov-grid rm-kpi' },
+    ovCard('Tổng chi', [ovBig(vnd(sum('total')), d.rows.length + ' TTS có đi làm')]),
+    ovCard('Phụ cấp thực tập', [ovBig(vnd(sum('allowance')), ''), h('div', { class: 'small muted' }, vnd(d.full) + ' × ngày đi làm ÷ ' + d.stdDays + ' ngày làm việc')]),
+    ovCard('Tiền gửi xe', [ovBig(vnd(sum('parkFee')), ''), h('div', { class: 'small muted' }, sum('off') + ' ngày off × ' + vnd(App.boot.settings.parkingFee))])));
+  const name = { label: 'Thực tập sinh', get: r => [h('b', null, r.name), h('div', { class: 'small muted' }, r.team || '')] };
+  const col = (label, get) => ({ label, num: true, get });
+  const right = v => h('div', { style: 'text-align:right' }, v);
+  const opts = foot => ({ maxH: '72vh', empty: 'Chưa có ai đi làm trong tháng này', foot: foot.map((v, i) => i ? right(v) : v) });
+  main.appendChild(h('div', { class: 'ov-grid rm-half' },
+    h('div', { class: 'card' }, h('h3', null, 'Tổng nhận'), table([name, col('Ngày đi làm', r => r.days + '/' + d.stdDays), col('Phụ cấp', r => vnd(r.allowance)),
+      col('Gửi xe', r => vnd(r.parkFee)), col('Tổng nhận', r => h('b', null, vnd(r.total)))], d.rows,
+      opts(['Tổng', sum('days'), vnd(sum('allowance')), vnd(sum('parkFee')), vnd(sum('total'))]))),
+    h('div', { class: 'card' }, h('h3', null, 'Tiền gửi xe'), table([name, col('Onl (ngày)', r => r.onl), col('Off (ngày)', r => r.off), col('Tiền gửi xe nhận', r => h('b', null, vnd(r.parkFee)))], d.rows,
+      opts(['Tổng', sum('onl'), sum('off'), vnd(sum('parkFee'))])))));
+  main.appendChild(h('div', { class: 'small muted' }, 'Làm 1 buổi cũng tính 1 ngày. Ngày có cả buổi onl và off tính là ngày off.'));
+}
+
 /* ================= ADMIN: TEAM ================= */
 function teamsCard() {
   return h('div', { class: 'card' },
@@ -2290,6 +2320,7 @@ async function pgSettings(main) {
     { key: 'defaultMinShifts', label: 'Số buổi tối thiểu/tuần (mặc định)', type: 'n' },
     { key: 'defaultMinOffline', label: 'Số buổi offline tối thiểu/tuần (mặc định)', type: 'n' },
     { key: 'parkingFee', label: 'Tiền gửi xe mỗi ngày (đ)', type: 'n', hint: 'Tiền gửi xe = số này × số ngày làm offline. Làm offline 1 buổi hay cả ngày đều tính 1 ngày.' },
+    { key: 'monthlyAllowance', label: 'Phụ cấp thực tập mỗi tháng (đ)', type: 'n', hint: 'Phụ cấp nhận = số này × ngày đi làm thực tế ÷ ngày làm việc của tháng. Làm 1 buổi cũng tính 1 ngày.' },
     { key: 'cvFolderId', label: 'ID thư mục Drive lưu CV (trống = tự tạo)' }
   ], S);
   main.appendChild(h('div', { class: 'card' }, h('h3', null, 'Quy định làm việc'), f.el,
