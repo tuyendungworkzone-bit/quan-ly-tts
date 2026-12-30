@@ -649,6 +649,12 @@ details.more{margin-top:16px}
 .cv-sum-sec.q{grid-column:1/-1}
 .cv-sum-sec ul{margin:4px 0 0;padding-left:18px}
 .cv-sum-sec li{margin:2px 0;line-height:1.45}
+.cv-quick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.cv-quick dt{color:var(--ink2);white-space:nowrap}
+.cv-quick dd{margin:0}
+.cv-more{margin-top:8px;font-size:13px}
+.cv-more>summary{cursor:pointer;color:var(--brand);width:max-content;padding:4px 0}
+.cv-more .cv-sum{margin-top:6px}
 .cv-over textarea{width:100%}
 @media (max-width:760px){.cv-sum{grid-template-columns:minmax(0,1fr)}}
 details.more summary{cursor:pointer;color:var(--brand);font-weight:600;margin-bottom:12px}
@@ -2902,6 +2908,47 @@ function cvSummaryView(text) {
   });
   return box;
 }
+/* Bản xem nhanh của Tổng quan CV: vài dòng học vấn, nơi từng làm, kỹ năng. Lấy từ chính phần tổng quan đầy đủ, không tự viết thêm */
+const CV_DATE = /\(?\s*(?:(?:từ|tháng|năm|T|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?)\s*)*(?:\d{1,2}\s*[-–]\s*(?=\d{1,2}\s*\/))?(?:\d{1,2}\s*[\/.]\s*){0,2}(?:20[012]\d)(?:\s*(?:[-–—]|đến|to|\s(?=\d{1,2}\/20))\s*(?:(?:tháng|T)\s*)?(?:(?:\d{1,2}\s*[\/.]\s*){0,2}20[012]\d|nay|hiện\s*tại|present|now))?\s*\)?/iu;
+const CV_ROLE = /\b(nhan vien|thuc tap sinh|cong tac vien|ctv|tro giang|gia su|truong (nhom|ban)|pho (ban|nhom)|quan ly|phuc vu|ban hang|thu ngan|telesales?|sales?|marketing|barista|doi tac|sang lap|kinh doanh|hanh chinh|intern(ship)?|tutor|teacher|founder|leader|member|staff|associate|assistant|ambassador|owner|researcher|strategist|externship)\b/;
+const CV_DESC = /^(tiep (nhan|don)|don tiep|theo doi|kiem (tra|ke)|phan (cong|tich)|len |phoi hop|tong hop|chu dong|nhanh chong|tu van|quan sat|ghi nhan|chup|gioi thieu|ren luyen|tich luy|xay dung|tham gia|de xuat|huong dan|cham soc|truc (tiep|fanpage)|cap nhat|thiet ke|phuc vu khach|giao tiep|phat trien|nghien cuu|dam (nhiem|bao)|du an dat|co (the|kinh nghiem|ky nang|kha nang)|pha che|thuc hien (cac|quy)|goi (dien|y)|khai thac|xu ly|tim (kiem|hieu)|giam sat|viet |duy tri|dat |nhan thay|thu thap|tu quan ly|chinh sua|toi uu|dien |da |cung nhom|chay |trung bay|hoan thanh|nam vung|khi |trien khai|quan ly (thoi|hinh|noi|nhom|chung|kho|van)|ho tro (?!marketing|hanh chinh)|loi ket|toi |aid|na$|\w+ed |led |proactively|successfully|handled)/;
+function cvSections(text) {
+  const S = {}; let k = '';
+  String(text || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(s => { const li = s.match(/^[-•]\s*(.*)$/); if (li) { if (li[1] && !/^… còn/.test(li[1])) (S[k] = S[k] || []).push(li[1]); } else k = s; });
+  return S;
+}
+function cvJobs(list, loose) {
+  const out = []; let e = null;
+  (list || []).forEach(raw => {
+    const t = raw.replace(/[\u0000-\u001f]/g, '').trim(), dm = t.match(CV_DATE), d = dm ? dm[0].replace(/[()]/g, '').trim() : '';
+    const name = (dm ? t.replace(dm[0], ' ').replace(CV_DATE, ' ') : t).replace(/\s+/g, ' ').replace(/^[\s|·,:.()–—-]+|[\s|·,:(–—-]+$/g, '').trim(), f = fold(name), caps = name.length > 3 && name === name.toUpperCase();
+    const desc = !(caps && !/^(loi ket|aid)/.test(f)) && (CV_DESC.test(f + ' ') || (/[.;]$/.test(name) && !d) || name.length > 95 || /^[\p{Ll}\d]/u.test(name) && !d);
+    if (desc && !(d && CV_ROLE.test(f) && name.length <= 95)) { e = e && e.t.length ? null : e; return; }
+    if (!name && d && e && /^\S+$/.test(e.d) && /^\S+$/.test(d)) { e.d += ' – ' + d; return; }
+    const co = /^(cong ty|cty|cua hang|nha hang|trung tam)/.test(f), role = CV_ROLE.test(f) && !co;
+    if (!e || (d && e.d) || (name && e.t.length >= 2) || (role && e.role && name)) { e = { t: [], d: '', role: false, co: false }; out.push(e); }
+    if (name) e.t.push(name); if (d) e.d = d; e.role = e.role || role; e.co = e.co || co;
+  });
+  const seen = {};
+  return out.filter(x => x.t.length && (loose || x.role || x.co || x.d)).map(x => { let s = x.t.join(' – '); if (s.length > 90) s = s.slice(0, 88).trim() + '…'; return s + (x.d ? ' (' + x.d.replace(/\s*[-–—]\s*/g, ' – ').replace(/(\d{4}) +(?=\d)/, '$1 – ') + ')' : ''); }).filter(s => !seen[s] && (seen[s] = 1));
+}
+function cvQuick(text, c) {
+  const S = cvSections(text), q = S['Điểm nhanh'] || [], rows = []; c = c || {};
+  const ed = (S['Học vấn'] || []).join('\n'), school = c.school || findListed(SCHOOLS, fold(ed), ed), major = c.major || findListed(MAJORS, fold(ed), ed), gpa = q.find(x => /^GPA/.test(x));
+  const yr = c.studyYear || (ed.match(/năm\s*(?:thứ\s*)?[2-5](?!\d)/i) || [''])[0].replace(/^n/, 'N') || (ed.match(/20[12]\d\s*[-–—]\s*(?:20[23]\d|nay|hiện\s*tại)/ig) || []).filter(x => !/\d$/.test(x) || +x.slice(-4) >= new Date().getFullYear())[0];
+  const edu = [school || (S['Học vấn'] || [])[0], major, yr, gpa].filter(Boolean); if (edu.length) rows.push(['Học vấn', [edu.join(' · ')]]);
+  const jobs = cvJobs(S['Kinh nghiệm']); if (jobs.length) rows.push(['Từng làm', jobs.slice(0, 3)]);
+  else { const k = ['Dự án', 'Hoạt động'].find(k => cvJobs(S[k], true).length); if (k) rows.push([k, cvJobs(S[k], true).slice(0, 2)]); }
+  const lang = q.filter(x => !/^(GPA|Công cụ)/.test(x)); if (lang.length) rows.push(['Ngoại ngữ', [lang.join(' · ')]]);
+  const tl = q.find(x => /^Công cụ/.test(x)), sk = tl ? tl.replace(/^Công cụ:\s*/, '').split(', ').slice(0, 6) : (S['Kỹ năng'] || []).filter(x => x.length <= 45).slice(0, 3);
+  if (sk.length) rows.push([tl ? 'Công cụ' : 'Kỹ năng', [sk.join(', ')]]);
+  return rows;
+}
+function cvQuickView(text, c) {
+  const rows = cvQuick(text, c); if (!rows.length) return cvSummaryView(text);
+  return h('div', null, h('dl', { class: 'cv-quick' }, rows.map(r => [h('dt', null, r[0]), h('dd', null, r[1].map(t => h('div', null, t)))])),
+    h('details', { class: 'cv-more' }, h('summary', null, 'Xem đầy đủ'), cvSummaryView(text)));
+}
 /* Đọc chữ từ file CV bất kỳ: PDF có chữ đọc tại chỗ, còn lại nhờ Google Drive nhận chữ */
 async function readCvFile(file, onSlow) {
   const enough = l => l.map(x => x.t).join('').length >= 40;
@@ -2933,7 +2980,7 @@ function cvOverview(c) {
   const draw = msg => {
     clear(box);
     if (msg) box.appendChild(h('div', { class: 'muted small' }, msg));
-    if (c.cvSummary) box.appendChild(cvSummaryView(c.cvSummary)); else if (!c.cvUrl && !msg) box.appendChild(h('div', { class: 'muted small' }, 'Chưa có CV. Tải CV lên ở ô "File CV" bên dưới, app sẽ tự tóm tắt.'));
+    if (c.cvSummary) box.appendChild(cvQuickView(c.cvSummary, c)); else if (!c.cvUrl && !msg) box.appendChild(h('div', { class: 'muted small' }, 'Chưa có CV. Tải CV lên ở ô "File CV" bên dưới, app sẽ tự tóm tắt.'));
     box.appendChild(h('div', { class: 'chip-row', style: 'margin-top:8px;align-items:center' }, c.cvUrl ? h('a', { class: 'small', href: c.cvUrl, target: '_blank', rel: 'noopener' }, 'Mở CV') : null, c.cvUrl ? btn(c.cvSummary ? 'Đọc lại CV' : 'Đọc CV', () => read(), 'sm') : null, btn(c.cvSummary ? 'Sửa' : 'Tự ghi', edit, 'sm')));
   };
   box.read = read; if (c.cvUrl && !c.cvSummary) read(); else draw();
@@ -2984,7 +3031,7 @@ function quickCandidate() {
     try {
       const cv = file, { lines, scan } = await readCvFile(cv, img => { if (id === run) state.textContent = (img ? 'Đang nhận chữ trong ảnh' : 'Đang đọc file Word') + ', mất khoảng 5–15 giây…'; }); if (id !== run) return;
       if (!lines.length) { state.textContent = 'CV này không đọc ra chữ, bạn điền tay giúp. File vẫn được lưu vào hồ sơ.'; return; }
-      sumText = cvSummary(lines); clear(over); if (sumText) addKids(over, [h('div', { class: 'sec-title' }, 'Tổng quan CV'), cvSummaryView(sumText)]);
+      sumText = cvSummary(lines); clear(over); if (sumText) addKids(over, [h('div', { class: 'sec-title' }, 'Tổng quan CV'), cvQuickView(sumText)]);
       const r = parseCV(lines, cv.name, App.boot.today), keys = Object.keys(CV_FIELDS), got = [];
       keys.forEach(k => {
         const el = f1.inputs[k]; if (!r.data[k] || el.value) return;
