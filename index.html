@@ -2288,12 +2288,13 @@ function teamsCard() {
     { label: 'Trưởng nhóm', get: t => t.leader },
     { label: 'Email trưởng nhóm', get: t => t.leaderEmail },
     { label: 'Mô tả', get: t => t.description },
+    { label: 'Chỉ tiêu', get: t => +t.goal ? t.goal + ' bạn' + (t.goalDate ? ', đến ' + fd(t.goalDate) : '') : '' },
     { label: '', get: t => h('div', { class: 'chip-row' }, btn('Sửa', () => teamForm(t), 'sm'), abtn('Xóa', async () => { if (await confirmBox('Xóa team ' + t.name + '?')) { await call('deleteTeam', { id: t.id }); await reboot(); } }, 'sm bad')) }
   ], App.boot.teams, { empty: 'Chưa có team nào' }));
 }
 async function pgTeams(main) { go('settings'); }
 function teamForm(t) {
-  const f = buildForm([{ key: 'name', label: 'Tên team', required: true }, { key: 'leader', label: 'Trưởng nhóm' }, { key: 'leaderEmail', label: 'Email trưởng nhóm (nhiều email cách nhau dấu phẩy)', type: 'e' }, { key: 'description', label: 'Mô tả', type: 'a' }], t);
+  const f = buildForm([{ key: 'name', label: 'Tên team', required: true }, { key: 'leader', label: 'Trưởng nhóm' }, { key: 'leaderEmail', label: 'Email trưởng nhóm (nhiều email cách nhau dấu phẩy)', type: 'e' }, { key: 'goal', label: 'Chỉ tiêu số TTS (để trống nếu không đặt)', type: 'n' }, { key: 'goalDate', label: 'Hạn chỉ tiêu', type: 'd' }, { key: 'description', label: 'Mô tả', type: 'a' }], t);
   const m = modal(t.id ? 'Sửa team' : 'Thêm team', f.el, [btn('Hủy', () => m.close()), abtn('Lưu', async () => { await call('saveTeam', { data: Object.assign({ id: t.id }, f.get()) }); m.close(); toast('Đã lưu', 'ok'); await reboot(); }, 'pri')]);
 }
 async function reboot() { App.boot = await call('bootstrap'); reload(); }
@@ -2367,6 +2368,7 @@ function recDraw() {
   recPosBar(); recKpis(); recTabs(); clear(REC.area);
   if (REC.tab === 'pipeline') recBoard(REC.area);
   else if (REC.tab === 'todo') recruitTodo(REC.area);
+  else if (REC.tab === 'team') recruitTeams(REC.area);
   else if (REC.tab === 'month') recruitMonth(REC.area);
   else if (REC.tab === 'jd') recruitJD(REC.area);
   else if (REC.tab === 'channels') recruitChannels(REC.area, REC.d);
@@ -2494,7 +2496,7 @@ function recruitJD(area) {
 function recTabs() {
   const open = REC.d.postStats.filter(p => recHas(p) && (p.status || 'Đang mở') === 'Đang mở').length;
   clear(REC.tabs);
-  [['pipeline', 'Quy trình ứng viên'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)'], ['jd', 'Vị trí & JD']]
+  [['pipeline', 'Quy trình ứng viên'], ['team', 'Theo team'], ['month', 'Tổng quan tháng'], ['todo', 'Việc cần làm (' + recTodoList().length + ')'], ['channels', 'Kênh & hiệu quả'], ['posts', 'Bài đăng (' + open + ' đang mở)'], ['jd', 'Vị trí & JD']]
     .forEach(([id, l]) => REC.tabs.appendChild(h('button', { class: id === REC.tab ? 'on' : '', onclick: () => recTab(id) }, l)));
 }
 
@@ -3092,6 +3094,38 @@ function recruitTodo(area) {
   ], recTodoList(), { onRow: c => candModal(c.id), empty: 'Không có việc nào sắp đến hạn' }));
 }
 
+/* ---------- Tổng quan từng team so với chỉ tiêu (đặt trong Cài đặt → Team) ----------
+   Đã có = Đang làm + Training. Bạn có ngày kết thúc dự kiến trước hoặc đúng hạn thì không còn tính vào hạn đó. */
+function recruitTeams(area) {
+  const t = App.boot.today, me = App.boot.me, all = REC.d.candidates; // chỉ tiêu tính mọi vị trí, không theo bộ lọc vị trí
+  const mine = App.boot.teams.filter(x => +x.goal && (me.role === 'admin' || (me.leadTeams || []).indexOf(x.name) >= 0));
+  if (REC.f.pos) area.appendChild(h('p', { class: 'small muted' }, 'Phần này tính mọi vị trí, không theo ô lọc vị trí ở trên.'));
+  if (!mine.length) { area.appendChild(h('div', { class: 'empty' }, 'Chưa đặt chỉ tiêu cho team nào.' + (me.role === 'admin' ? ' Vào Cài đặt → Team → Sửa để nhập chỉ tiêu và hạn.' : ''))); return; }
+  area.appendChild(h('div', { class: 'ov-grid rm-half' }, mine.map(tm => {
+    const cs = all.filter(c => c.team === tm.name), of = (...s) => cs.filter(c => s.indexOf(c.status) >= 0);
+    const goal = +tm.goal, end = tm.goalDate || '', work = of('Đang làm'), train = of('Training', 'Nhận việc'), have = work.concat(train);
+    const isOut = c => !!(end && c.expectedEndDate && c.expectedEndDate <= end), out = have.filter(isOut).sort((a, b) => a.expectedEndDate < b.expectedEndDate ? -1 : 1);
+    const need = Math.max(0, goal - have.length + out.length), days = end ? Math.round((parseD(end) - parseD(t)) / 86400000) : 0, weeks = Math.max(1, Math.ceil(days / 7));
+    const seg = (c, n) => n ? h('i', { style: 'flex:' + n + ';background:' + OV_COLOR[c] }) : null, lg = (c, l, n) => h('span', null, h('i', { class: 'dot', style: 'background:' + OV_COLOR[c] }), l, ' ', h('b', null, n));
+    const pipe = () => recTab('pipeline', { team: tm.name, q: '', ch: '', post: '' });
+    return ovCard(tm.name + (tm.leader ? ' · ' + tm.leader : ''), [
+      ovBig(have.length + '/' + goal, 'bạn' + (end ? ', chỉ tiêu đến ' + fd(end) : '')),
+      h('div', null, h('div', { class: 'segbar' }, seg('ok', work.length), seg('violet', train.length), h('i', { style: 'flex:' + Math.max(0, goal - have.length) + ';min-width:0;background:none' })),
+        h('div', { class: 'seg-lg' }, lg('ok', 'Đang làm', work.length), lg('violet', 'Training', train.length))),
+      h('div', { class: 'alert ' + (!need ? 'info' : days < 0 ? 'bad' : 'info'), style: 'margin:0' }, !need ? 'Đủ chỉ tiêu.' : days < 0 ? 'Đã qua hạn, còn thiếu ' + need + ' bạn.' :
+        [h('b', null, 'Cần tuyển thêm ' + need + ' bạn'), end ? ' trong ' + days + ' ngày tới, khoảng ' + Math.ceil(need / weeks) + ' bạn mỗi tuần.' : '.',
+          out.length ? ' Gồm ' + Math.max(0, goal - have.length) + ' bạn còn thiếu và ' + (need - Math.max(0, goal - have.length)) + ' bạn bù cho người sắp kết thúc.' : '']),
+      ovRows([['Ứng viên chờ hẹn phỏng vấn', of('Ứng viên').length, 'warn', pipe], ['Đã hẹn phỏng vấn', of('Hẹn phỏng vấn').length, 'info', pipe], ['Đã phỏng vấn, chờ kết quả', of('Đã phỏng vấn').length, 'warn', pipe]]),
+      out.length ? h('div', null, h('b', { class: 'small' }, 'Dự kiến kết thúc trước hạn (' + out.length + ')'), dashList(out, c => tmPerson(c, 'Đến ' + fd(c.expectedEndDate)), '', 6)) : null,
+      h('div', null, h('b', { class: 'small' }, 'Các bạn còn lại (' + (have.length - out.length) + ')'), dashList(have.filter(c => !isOut(c)), c => tmPerson(c, c.expectedEndDate ? 'Đến ' + fd(c.expectedEndDate) : 'Chưa có ngày kết thúc'), 'Chưa có ai', 6))]);
+  })));
+  const names = App.boot.teams.filter(x => +x.goal).map(x => x.name), rest = all.filter(c => ON_BOARD.indexOf(c.status) >= 0 && names.indexOf(c.team) < 0);
+  if (me.role === 'admin' && rest.length) area.appendChild(ovCard('Ứng viên chưa chia team (' + rest.length + ')', [h('div', { class: 'small muted' }, 'Chưa tính vào team nào ở trên. Bấm tên để chọn team trong hồ sơ.'), dashList(rest, c => tmPerson(c, posText(c)), '', 12)]));
+}
+function tmPerson(c, sub) {
+  return h('button', { type: 'button', class: 'pp', onclick: () => ON_BOARD.indexOf(c.status) >= 0 ? candModal(c.id) : internModal(c.id, () => recSync()) }, avatar(c.fullName),
+    h('span', { class: 'pp-t' }, h('b', null, c.fullName), h('small', null, sub)), h('span', { class: 'pp-b' }, stBadge(c.status)));
+}
 /* ---------- Tổng quan tuyển dụng theo tháng ----------
    Mỗi con số đếm theo ngày việc đó xảy ra (ngày ứng tuyển, ngày phỏng vấn, ngày nhận việc...). */
 const RM_SERIES = [['apply', 'Ứng viên mới', '#257de0'], ['interview', 'Đã phỏng vấn', '#f47230'], ['hire', 'Nhận việc', '#00b894']];
